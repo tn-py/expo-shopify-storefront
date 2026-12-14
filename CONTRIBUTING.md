@@ -42,6 +42,10 @@ npm run verify        # typecheck && lint && test
 npx expo-doctor
 ```
 
+If you rename or move a Markdown heading, grep for links to its old anchor
+(`git grep -n '#old-heading-anchor'`) and update them — GitHub does not warn
+about broken in-repo anchors.
+
 If you touched `.env.example`, `src/shopify/env.ts`, or `scripts/env-rules.cjs`,
 also run `npm run check:env` against a copy of `.env.example` to confirm it
 still reports the expected errors/warnings for an unconfigured store.
