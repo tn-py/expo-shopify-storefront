@@ -91,25 +91,12 @@ App Store and Google Play. Most items link to a deeper doc — this page is the
       `supportsTablet` stays true; Android phone + 7"/10" tablet if you support
       tablets). Save source screenshots under `assets/media/` or similar for reuse.
 - [ ] Privacy policy URL (required by both stores if you collect *any* data — see
-      the data-collection list below).
+      [store-privacy-answers.md](./store-privacy-answers.md) for what the app collects).
 - [ ] Apple **App Privacy** ("nutrition label") and Google Play **Data safety** form.
-      This template collects **nothing by default**. Fill in the forms based on what
-      you've actually configured:
-  - **PostHog** (`EXPO_PUBLIC_POSTHOG_KEY` set): product usage/analytics events,
-    device identifiers, approximate location (IP-derived) if not disabled in your
-    PostHog project settings.
-  - **OneSignal** (`EXPO_PUBLIC_ONESIGNAL_APP_ID` set): push tokens/device
-    identifiers, used for notification delivery.
-  - **Sentry** (`EXPO_PUBLIC_SENTRY_DSN` set): crash/error diagnostics, which can
-    include device identifiers and stack traces. `sendDefaultPii` is off (see
-    `src/lib/monitoring.ts`), so user-identifying data isn't sent by default.
-  - **Shopify Customer Account API** (customer sign-in configured): account
-    identity, order history, and address data flow through Shopify directly — this
-    template doesn't store it separately, but declare it per the stores' rules for
-    apps that support sign-in.
-  - If none of the above are configured, the app makes only unauthenticated
-    Storefront API requests (or talks to mock.shop in demo mode) and stores nothing
-    server-side.
+      By default the template sends nothing off-device to third parties; only your
+      Shopify store receives cart, checkout and account data. Each optional SDK you
+      configure adds data types. Fill in both forms from
+      [store-privacy-answers.md](./store-privacy-answers.md).
 - [ ] Export compliance — already handled:
       `infoPlist.ITSAppUsesNonExemptEncryption: false` in `app.config.ts` skips the
       per-upload prompt (the app only ever makes standard HTTPS requests).
