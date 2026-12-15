@@ -3,9 +3,10 @@
 Everything the app needs from the Shopify side. Budget ~15 minutes.
 
 > Don't have a store yet, or just want to try the app first? Skip straight to
-> [Getting started](../README.md#getting-started) — with no store configured the app
-> runs in **demo mode** against Shopify's public mock.shop sample catalog. See
-> [demo-mode.md](./demo-mode.md).
+> [Try it with demo data](../README.md#try-it-with-demo-data) — with no store configured the app
+> runs in **demo mode** against Shopify's public mock.shop sample catalog. Demo mode is on by
+> default; set `EXPO_PUBLIC_DEMO_MODE=off` to show the setup screen instead. Once a real store
+> domain + token are set, demo mode has no effect. See [demo-mode.md](./demo-mode.md).
 
 After filling in `.env`, run `npm run check:env` — it validates the values below
 (domain format, token present, API version freshness, etc.) and pings the Storefront
