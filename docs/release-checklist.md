@@ -96,9 +96,10 @@ App Store and Google Play. Most items link to a deeper doc — this page is the
 - [ ] Privacy policy URL (required by both stores if you collect *any* data — see
       [store-privacy-answers.md](./store-privacy-answers.md) for what the app collects).
 - [ ] Apple **App Privacy** ("nutrition label") and Google Play **Data safety** form.
-      By default the template sends nothing off-device to third parties; only your
-      Shopify store receives cart, checkout and account data. Each optional SDK you
-      configure adds data types. Fill in both forms from
+      By default only your Shopify store receives cart, checkout and account data.
+      Setting `EAS_PROJECT_ID` (sections 4 and 6) also sends an install id and
+      launch-failure data to Expo (Expo Update), and each optional SDK adds data
+      types. Fill in both forms from
       [store-privacy-answers.md](./store-privacy-answers.md).
 - [ ] Export compliance — already handled:
       `infoPlist.ITSAppUsesNonExemptEncryption: false` in `app.config.ts` skips the

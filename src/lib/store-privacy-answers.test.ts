@@ -15,6 +15,7 @@ type Fs = {
   readdirSync(path: string, options: { withFileTypes: true }): Dirent[];
 };
 type Path = { join(...parts: string[]): string; resolve(...parts: string[]): string };
+type PackageJson = { dependencies?: Record<string, string> };
 
 const fs: Fs = require('fs');
 const path: Path = require('path');
@@ -22,8 +23,19 @@ const path: Path = require('path');
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
 const SRC_DIR = path.join(REPO_ROOT, 'src');
 const DOC = fs.readFileSync(path.join(REPO_ROOT, 'docs', 'store-privacy-answers.md'), 'utf8');
+const PACKAGE_JSON: PackageJson = JSON.parse(
+  fs.readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8'),
+);
 
 const SDK_PACKAGES = ['posthog-react-native', '@sentry/react-native', 'react-native-onesignal'];
+
+// Optional SDKs shipped in dependencies that send data off the device when configured.
+const DATA_PACKAGES = [
+  'posthog-react-native',
+  '@sentry/react-native',
+  'react-native-onesignal',
+  'expo-updates',
+];
 
 // Keys the scanner must find; guards against a broken scan passing with an empty set.
 const POSITIVE_CONTROL = [
@@ -77,7 +89,7 @@ function answersTable(): Record<string, string>[] {
   if (!header) throw new Error('Answers table header not found in docs/store-privacy-answers.md');
   return lines
     .map(cells)
-    .filter((row) => /^(PH|SE|OS|SH)-\d+$/.test(row[0]))
+    .filter((row) => /^(PH|SE|OS|SH|EX)-\d+$/.test(row[0]))
     .map((row) => Object.fromEntries(header.map((name, i) => [name, row[i] ?? ''])));
 }
 
@@ -100,9 +112,34 @@ describe('docs/store-privacy-answers.md', () => {
     }
   });
 
-  it('keeps at least 22 unique Answers rows with the store columns filled', () => {
+  it('names every data-collecting SDK package from package.json in the doc', () => {
+    const installed = DATA_PACKAGES.filter((pkg) => PACKAGE_JSON.dependencies?.[pkg]);
+    expect(installed.length).toBeGreaterThan(0);
+    for (const pkg of installed) {
+      if (!DOC.includes(`\`${pkg}\``)) {
+        throw new Error(`${pkg} is a dependency but missing from docs/store-privacy-answers.md`);
+      }
+    }
+  });
+
+  it('documents Expo Update when expo-updates is installed', () => {
+    if (!PACKAGE_JSON.dependencies?.['expo-updates']) return;
+    if (!DOC.includes('`EAS_PROJECT_ID`')) {
+      throw new Error(
+        'expo-updates is a dependency but `EAS_PROJECT_ID` is missing from docs/store-privacy-answers.md',
+      );
+    }
+    const exRows = answersTable().filter((row) => (row.ID ?? '').startsWith('EX-'));
+    if (exRows.length === 0) {
+      throw new Error(
+        'expo-updates is a dependency but docs/store-privacy-answers.md has no EX- row',
+      );
+    }
+  });
+
+  it('keeps at least 24 unique Answers rows with the store columns filled', () => {
     const rows = answersTable();
-    expect(rows.length).toBeGreaterThanOrEqual(22);
+    expect(rows.length).toBeGreaterThanOrEqual(24);
     const ids = rows.map((row) => row.ID);
     expect(new Set(ids).size).toBe(ids.length);
     for (const row of rows) {
