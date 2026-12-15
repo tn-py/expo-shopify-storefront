@@ -12,6 +12,9 @@ App Store and Google Play. Most items link to a deeper doc — this page is the
       internal Play track.
 - [ ] **Shopify store** on a plan that includes API access (Storefront API is
       available on all plans, including trial). See [shopify-setup.md](./shopify-setup.md).
+- [ ] **App Review access** — prepare the review account and the App Store Connect
+      review notes / Play sign-in details before you build for the stores. See
+      [app-store-review.md](./app-store-review.md).
 
 ## 2. App identity
 
