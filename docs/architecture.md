@@ -116,6 +116,15 @@ cart with the previous signed-in customer's.
   guarded by the same snapshot sequencer as every other mutation. If the
   rebuild itself fails (e.g. offline), the local cart is cleared instead —
   privacy wins over keeping the items.
+- **Buyer-identity invariant** — a customer's access token is only ever sent
+  for the cart that customer is signed in on, and checkout is only presented
+  after `syncBuyerIdentity()` has run with the current token. Sign-out always
+  moves the device to a new guest cart id (or clears the cart), so a second
+  customer who signs in on the same device is synced onto that new cart and
+  never onto the previous customer's cart; a rotated token changes the
+  synchronization key and is re-synced before checkout. Regression tests:
+  `src/shopify/cart-provider.test.tsx` (customer switching after sign-out,
+  token rotation).
 
 ```mermaid
 flowchart LR
