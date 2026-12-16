@@ -93,8 +93,13 @@ App Store and Google Play. Most items link to a deeper doc — this page is the
 - [ ] Screenshots for every required device size (iPhone 6.7"/6.5", iPad if
       `supportsTablet` stays true; Android phone + 7"/10" tablet if you support
       tablets). Save source screenshots under `assets/media/` or similar for reuse.
-- [ ] Privacy policy URL (required by both stores if you collect *any* data — see
-      [store-privacy-answers.md](./store-privacy-answers.md) for what the app collects).
+- [ ] Privacy policy URL — required in two places: (a) the App Store Connect /
+      Google Play Console listing field, and (b) inside the app, via
+      `EXPO_PUBLIC_PRIVACY_POLICY_URL` (shown on the Account tab and the `/setup`
+      screen; Apple App Review Guideline 5.1.1(i)). `npm run check:env` fails when
+      a store is configured and it is missing. An optional `EXPO_PUBLIC_TERMS_URL`
+      adds a Terms of use link. See
+      [store-privacy-answers.md](./store-privacy-answers.md) for what the app collects.
 - [ ] Apple **App Privacy** ("nutrition label") and Google Play **Data safety** form.
       By default only your Shopify store receives cart, checkout and account data.
       Setting `EAS_PROJECT_ID` (sections 4 and 6) also sends an install id and

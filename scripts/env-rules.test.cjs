@@ -10,6 +10,7 @@ const {
   checkColorScheme,
   checkCustomerAccounts,
   checkHttpsUrl,
+  checkPrivacyPolicyUrl,
   checkSupportEmail,
   checkUniversalLinkDomains,
   checkOneSignalMode,
@@ -187,6 +188,33 @@ describe('checkHttpsUrl', () => {
   });
 });
 
+describe('checkPrivacyPolicyUrl', () => {
+  it('errors when blank and a store is configured', () => {
+    const results = checkPrivacyPolicyUrl('', true);
+    expect(levels(results)).toEqual(['error']);
+    expect(results[0].key).toBe('EXPO_PUBLIC_PRIVACY_POLICY_URL');
+    expect(results[0].message).toMatch(/https/i);
+  });
+
+  it('is informational when blank and no store is configured', () => {
+    expect(levels(checkPrivacyPolicyUrl('', false))).toEqual(['info']);
+  });
+
+  it('errors on http:// even when a store is configured', () => {
+    expect(levels(checkPrivacyPolicyUrl('http://example.com/privacy', true))).toEqual(['error']);
+  });
+
+  it('errors on an unparsable value', () => {
+    expect(levels(checkPrivacyPolicyUrl('not a url', false))).toEqual(['error']);
+  });
+
+  it('is ok for a valid https URL and reports the trimmed URL', () => {
+    const results = checkPrivacyPolicyUrl(' https://example.com/privacy ', true);
+    expect(levels(results)).toEqual(['ok']);
+    expect(results[0].message).toBe('https://example.com/privacy');
+  });
+});
+
 describe('checkSupportEmail', () => {
   it('is informational when blank', () => {
     expect(levels(checkSupportEmail(''))).toEqual(['info']);
@@ -281,6 +309,7 @@ describe('buildReport', () => {
       EXPO_PUBLIC_BRAND_SALE: '#d1453b',
       EXPO_PUBLIC_APP_BACKGROUND: '#ffffff',
       EXPO_PUBLIC_APP_COLOR_SCHEME: 'system',
+      EXPO_PUBLIC_PRIVACY_POLICY_URL: 'https://example.com/privacy',
     });
     expect(hasErrors).toBe(false);
   });
@@ -290,8 +319,44 @@ describe('buildReport', () => {
       EXPO_PUBLIC_SHOPIFY_STORE_DOMAIN: 'acme-outfitters.myshopify.com',
       EXPO_PUBLIC_SHOPIFY_STOREFRONT_TOKEN: 'a'.repeat(32),
       EXPO_PUBLIC_APP_BUNDLE_ID: 'com.example.storefront',
+      EXPO_PUBLIC_PRIVACY_POLICY_URL: 'https://example.com/privacy',
     });
     expect(results.some((r) => r.level === 'warn')).toBe(true);
+    expect(hasErrors).toBe(false);
+  });
+
+  it('errors for a configured store without a privacy policy URL', () => {
+    const { hasErrors, results } = buildReport({
+      EXPO_PUBLIC_SHOPIFY_STORE_DOMAIN: 'acme-outfitters.myshopify.com',
+      EXPO_PUBLIC_SHOPIFY_STOREFRONT_TOKEN: 'a'.repeat(32),
+    });
+    expect(hasErrors).toBe(true);
+    expect(results.some(
+      (r) => r.level === 'error' && r.key === 'EXPO_PUBLIC_PRIVACY_POLICY_URL',
+    )).toBe(true);
+  });
+
+  it('does not report a privacy policy error for a placeholder/demo env', () => {
+    const { results } = buildReport({
+      EXPO_PUBLIC_SHOPIFY_STORE_DOMAIN: 'example-store.myshopify.com',
+      EXPO_PUBLIC_SHOPIFY_STOREFRONT_TOKEN: '',
+    });
+    expect(results.some(
+      (r) => r.level === 'error' && r.key === 'EXPO_PUBLIC_PRIVACY_POLICY_URL',
+    )).toBe(false);
+  });
+
+  it('warns only for an http terms URL', () => {
+    const { hasErrors, results } = buildReport({
+      EXPO_PUBLIC_SHOPIFY_STORE_DOMAIN: 'acme-outfitters.myshopify.com',
+      EXPO_PUBLIC_SHOPIFY_STOREFRONT_TOKEN: 'a'.repeat(32),
+      EXPO_PUBLIC_PRIVACY_POLICY_URL: 'https://example.com/privacy',
+      EXPO_PUBLIC_TERMS_URL: 'http://example.com/terms',
+    });
+    expect(results.some(
+      (r) => r.level === 'warn' && r.key === 'EXPO_PUBLIC_TERMS_URL',
+    )).toBe(true);
+    expect(results.some((r) => r.key === 'EXPO_PUBLIC_TERMS_URL' && r.level === 'error')).toBe(false);
     expect(hasErrors).toBe(false);
   });
 });

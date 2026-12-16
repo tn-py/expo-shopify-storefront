@@ -15,6 +15,7 @@ import {
 import {
   configuredSupportEmail,
   safeExternalHttpUrl,
+  safeHttpsUrl,
   supportMailtoUrl,
 } from '@/config/account-links';
 import { Spacing } from '@/constants/theme';
@@ -24,7 +25,7 @@ import {
   requestPushPermission,
 } from '@/notifications/onesignal';
 import { useAuth } from '@/shopify/auth';
-import { isCustomerAccountConfigured } from '@/shopify/env';
+import { isCustomerAccountConfigured, ShopifyEnv } from '@/shopify/env';
 import { useShop } from '@/shopify/hooks';
 
 export default function AccountScreen() {
@@ -36,6 +37,8 @@ export default function AccountScreen() {
   const supportEmail = configuredSupportEmail();
   const supportUrl = supportMailtoUrl(supportEmail);
   const aboutUrl = safeExternalHttpUrl(process.env.EXPO_PUBLIC_ABOUT_URL?.trim());
+  const privacyUrl = safeHttpsUrl(ShopifyEnv.privacyPolicyUrl);
+  const termsUrl = safeHttpsUrl(ShopifyEnv.termsUrl);
 
   if (!auth.ready) return <StateView mode="loading" title="Loading account…" />;
 
@@ -133,7 +136,7 @@ export default function AccountScreen() {
           </AppSurface>
         ) : null}
 
-        {(isPushConfigured || supportUrl || aboutUrl) ? (
+        {(isPushConfigured || supportUrl || aboutUrl || privacyUrl || termsUrl) ? (
           <AppSurface variant="raised" style={styles.menu}>
             {isPushConfigured ? <NotificationsRow /> : null}
             {supportEmail && supportUrl ? (
@@ -147,6 +150,18 @@ export default function AccountScreen() {
               <AccountMenuRow
                 label={shop.data?.name ? `About ${shop.data.name}` : 'About'}
                 onPress={() => void Linking.openURL(aboutUrl)}
+              />
+            ) : null}
+            {privacyUrl ? (
+              <AccountMenuRow
+                label="Privacy policy"
+                onPress={() => void Linking.openURL(privacyUrl)}
+              />
+            ) : null}
+            {termsUrl ? (
+              <AccountMenuRow
+                label="Terms of use"
+                onPress={() => void Linking.openURL(termsUrl)}
               />
             ) : null}
           </AppSurface>

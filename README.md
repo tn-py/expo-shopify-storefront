@@ -259,6 +259,8 @@ below mirror its sections.
 | --- | --- | --- |
 | `EXPO_PUBLIC_SUPPORT_EMAIL` | Support mailto link on Account | *(hidden)* |
 | `EXPO_PUBLIC_ABOUT_URL` | About link on Account | *(hidden)* |
+| `EXPO_PUBLIC_PRIVACY_POLICY_URL` | Privacy policy link on Account and `/setup` (https only) | *(hidden when unset; `check:env` errors when a store is configured)* |
+| `EXPO_PUBLIC_TERMS_URL` | Terms of use link on Account and `/setup` (https only) | *(hidden)* |
 
 #### Markets / localization — optional
 

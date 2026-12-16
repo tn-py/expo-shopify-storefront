@@ -46,10 +46,16 @@ function safeUrl(
   }
 }
 
-export function safeCustomerAccountManagementUrl(
+export function safeHttpsUrl(
   value: string | null | undefined,
 ): string | null {
   return safeUrl(value, ['https:']);
+}
+
+export function safeCustomerAccountManagementUrl(
+  value: string | null | undefined,
+): string | null {
+  return safeHttpsUrl(value);
 }
 
 export function safeExternalHttpUrl(value: string | null | undefined): string | null {
