@@ -415,3 +415,221 @@ it('keeps credentials non-rehydratable across restart when secure deletion fails
   expect((latestAuth as AuthContextValue | null)?.isAuthenticated).toBe(false);
   expect(mockFetch).toHaveBeenCalledTimes(profileRequestsBeforeRestart);
 });
+
+describe('single-flight token refresh', () => {
+  const profileResponse = {
+    json: async () => ({
+      data: {
+        customer: {
+          id: 'gid://shopify/Customer/1',
+          firstName: 'Morgan',
+          lastName: null,
+          emailAddress: { emailAddress: 'member@example.com' },
+        },
+      },
+    }),
+  };
+
+  function deferred<T>() {
+    let resolve!: (value: T) => void;
+    let reject!: (reason?: unknown) => void;
+    const promise = new Promise<T>((res, rej) => {
+      resolve = res;
+      reject = rej;
+    });
+    return { promise, resolve, reject };
+  }
+
+  beforeEach(() => {
+    mockSecureStore.deleteItemAsync.mockResolvedValue(undefined);
+    mockSecureStore.setItemAsync.mockResolvedValue(undefined);
+  });
+
+  it('shares one refresh between concurrent callers and keeps the session', async () => {
+    const initialNow = Date.now();
+    const now = jest.spyOn(Date, 'now').mockReturnValue(initialNow);
+    mockSecureStore.getItemAsync.mockResolvedValue(JSON.stringify({
+      accessToken: 'access-1',
+      refreshToken: 'refresh-1',
+      idToken: null,
+      expiresAt: initialNow + 120_000,
+    }));
+    mockFetch.mockResolvedValue(profileResponse);
+    await renderAuth();
+    await waitFor(() => expect(latestAuth?.customerProfileStatus).toBe('ready'));
+
+    now.mockReturnValue(initialNow + 180_000);
+    const refresh = deferred<AuthSession.TokenResponse>();
+    mockAuthSession.refreshAsync.mockReturnValue(refresh.promise);
+
+    let first!: Promise<string | null>;
+    let second!: Promise<string | null>;
+    await act(async () => {
+      first = latestAuth!.getAccessToken();
+      second = latestAuth!.getAccessToken();
+    });
+    expect(mockAuthSession.refreshAsync).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      refresh.resolve({
+        accessToken: 'access-2',
+        refreshToken: 'refresh-2',
+        expiresIn: 3600,
+      } as AuthSession.TokenResponse);
+      await expect(first).resolves.toBe('access-2');
+      await expect(second).resolves.toBe('access-2');
+    });
+
+    expect(mockAuthSession.refreshAsync).toHaveBeenCalledTimes(1);
+    expect(mockAuthSession.refreshAsync).toHaveBeenCalledWith(
+      expect.objectContaining({ refreshToken: 'refresh-1' }),
+      expect.any(Object),
+    );
+    expect(mockSecureStore.setItemAsync).toHaveBeenCalledTimes(1);
+    expect(mockSecureStore.setItemAsync).toHaveBeenCalledWith(
+      'storefront.customer.tokens',
+      expect.any(String),
+    );
+    const saved = JSON.parse(mockSecureStore.setItemAsync.mock.calls[0][1] as string);
+    expect(saved.refreshToken).toBe('refresh-2');
+    expect(mockRouter.replace).not.toHaveBeenCalled();
+    expect(mockSecureStore.deleteItemAsync).not.toHaveBeenCalled();
+    await waitFor(() => expect(latestAuth!.isAuthenticated).toBe(true));
+    now.mockRestore();
+  });
+
+  it('signs out exactly once when a concurrent refresh fails', async () => {
+    const initialNow = Date.now();
+    const now = jest.spyOn(Date, 'now').mockReturnValue(initialNow);
+    mockSecureStore.getItemAsync.mockResolvedValue(JSON.stringify({
+      accessToken: 'access-1',
+      refreshToken: 'refresh-1',
+      idToken: null,
+      expiresAt: initialNow + 120_000,
+    }));
+    mockFetch.mockResolvedValue(profileResponse);
+    await renderAuth();
+    await waitFor(() => expect(latestAuth?.customerProfileStatus).toBe('ready'));
+
+    now.mockReturnValue(initialNow + 180_000);
+    const refresh = deferred<AuthSession.TokenResponse>();
+    mockAuthSession.refreshAsync.mockReturnValue(refresh.promise);
+
+    let first!: Promise<string | null>;
+    let second!: Promise<string | null>;
+    await act(async () => {
+      first = latestAuth!.getAccessToken();
+      second = latestAuth!.getAccessToken();
+    });
+
+    await act(async () => {
+      refresh.reject(new Error('invalid_grant'));
+      await expect(first).resolves.toBeNull();
+      await expect(second).resolves.toBeNull();
+    });
+
+    expect(mockAuthSession.refreshAsync).toHaveBeenCalledTimes(1);
+    expect(mockRouter.replace).toHaveBeenCalledTimes(1);
+    expect(mockRouter.replace).toHaveBeenCalledWith('/account');
+    expect(mockSecureStore.deleteItemAsync).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(latestAuth!.isAuthenticated).toBe(false));
+    now.mockRestore();
+  });
+
+  it('reuses a landed refresh and spends the rotated refresh token next time', async () => {
+    const initialNow = Date.now();
+    const now = jest.spyOn(Date, 'now').mockReturnValue(initialNow);
+    mockSecureStore.getItemAsync.mockResolvedValue(JSON.stringify({
+      accessToken: 'access-1',
+      refreshToken: 'refresh-1',
+      idToken: null,
+      expiresAt: initialNow + 120_000,
+    }));
+    mockFetch.mockResolvedValue(profileResponse);
+    await renderAuth();
+    await waitFor(() => expect(latestAuth?.customerProfileStatus).toBe('ready'));
+
+    now.mockReturnValue(initialNow + 180_000);
+    mockAuthSession.refreshAsync.mockResolvedValueOnce({
+      accessToken: 'access-2',
+      refreshToken: 'refresh-2',
+      expiresIn: 3600,
+    } as AuthSession.TokenResponse);
+
+    let firstToken: string | null = null;
+    await act(async () => {
+      firstToken = await latestAuth!.getAccessToken();
+    });
+    expect(firstToken).toBe('access-2');
+    expect(mockAuthSession.refreshAsync).toHaveBeenCalledTimes(1);
+
+    let secondToken: string | null = null;
+    await act(async () => {
+      secondToken = await latestAuth!.getAccessToken();
+    });
+    expect(secondToken).toBe('access-2');
+    expect(mockAuthSession.refreshAsync).toHaveBeenCalledTimes(1);
+
+    now.mockReturnValue(initialNow + 180_000 + 3_600_000);
+    mockAuthSession.refreshAsync.mockResolvedValueOnce({
+      accessToken: 'access-3',
+      refreshToken: 'refresh-3',
+      expiresIn: 3600,
+    } as AuthSession.TokenResponse);
+    let thirdToken: string | null = null;
+    await act(async () => {
+      thirdToken = await latestAuth!.getAccessToken();
+    });
+    expect(thirdToken).toBe('access-3');
+    expect(mockAuthSession.refreshAsync).toHaveBeenCalledTimes(2);
+    expect(mockAuthSession.refreshAsync).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ refreshToken: 'refresh-2' }),
+      expect.any(Object),
+    );
+    now.mockRestore();
+  });
+
+  it('discards a refresh that settles after sign-out', async () => {
+    const initialNow = Date.now();
+    const now = jest.spyOn(Date, 'now').mockReturnValue(initialNow);
+    mockSecureStore.getItemAsync.mockResolvedValue(JSON.stringify({
+      accessToken: 'access-1',
+      refreshToken: 'refresh-1',
+      idToken: null,
+      expiresAt: initialNow + 120_000,
+    }));
+    mockFetch.mockResolvedValue(profileResponse);
+    await renderAuth();
+    await waitFor(() => expect(latestAuth?.customerProfileStatus).toBe('ready'));
+
+    now.mockReturnValue(initialNow + 180_000);
+    const refresh = deferred<AuthSession.TokenResponse>();
+    mockAuthSession.refreshAsync.mockReturnValue(refresh.promise);
+
+    let pending!: Promise<string | null>;
+    await act(async () => {
+      pending = latestAuth!.getAccessToken();
+    });
+    await act(async () => {
+      await latestAuth!.signOut();
+    });
+    await act(async () => {
+      refresh.resolve({
+        accessToken: 'access-2',
+        refreshToken: 'refresh-2',
+        expiresIn: 3600,
+      } as AuthSession.TokenResponse);
+      await expect(pending).resolves.toBeNull();
+    });
+
+    const wroteAccess2 = mockSecureStore.setItemAsync.mock.calls.some(([, value]) =>
+      String(value).includes('access-2'),
+    );
+    expect(wroteAccess2).toBe(false);
+    expect(latestAuth!.isAuthenticated).toBe(false);
+    expect(mockRouter.replace).toHaveBeenCalledTimes(1);
+    expect(mockRouter.replace).toHaveBeenCalledWith('/account');
+    now.mockRestore();
+  });
+});
