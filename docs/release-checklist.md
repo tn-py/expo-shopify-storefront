@@ -78,6 +78,25 @@ App Store and Google Play. Most items link to a deeper doc — this page is the
       `--auto-submit`, then `eas submit` separately) — store build.
       `autoIncrement: true` bumps the build number automatically.
 
+### Android target API level
+
+- [ ] Before submitting to Google Play, confirm the production AAB's
+      `targetSdkVersion` meets Google Play's current
+      [target API level requirement](https://support.google.com/googleplay/android-developer/answer/11926878).
+      Read it from a real build with
+      `bundletool dump manifest --bundle <your-app>.aab --module base --xpath /manifest/uses-sdk/@android:targetSdkVersion`
+      (and the same command with `@android:minSdkVersion`).
+
+No `android/` directory is committed: Expo prebuild takes `minSdk`, `targetSdk` and
+`compileSdk` from `react-native/gradle/libs.versions.toml` unless something overrides
+them (for example `expo-build-properties`). This template currently targets API 36
+(min API 24, compile API 36). Append a new row — never edit old rows — after each Expo
+SDK or react-native upgrade, and when a production AAB is first inspected.
+
+| Date | Expo SDK | react-native | Source | targetSdkVersion | minSdkVersion | compileSdkVersion | Build id |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 2026-12-16 | 57 | 0.86.3 | `expo prebuild --platform android --no-install` at `e629498` + `react-native/gradle/libs.versions.toml` | 36 | 24 | 36 | none: no production AAB built yet; add a row from your first `eas build --profile production --platform android` |
+
 ## 6. OTA updates
 
 - [ ] Confirm `EAS_PROJECT_ID` is set (turns on `updates.url` in `app.config.ts`).
@@ -134,6 +153,9 @@ App Store and Google Play. Most items link to a deeper doc — this page is the
       (see [ci.md](./ci.md#dependabot) — Dependabot intentionally ignores major
       version bumps for Expo-managed packages, so these are always a deliberate,
       manual step), then `npx expo-doctor`, `npm run verify`, and a full rebuild.
+      After the upgrade, re-check the Android target API level (section 5) and add a new
+      row to the table there — the jest test `src/lib/android-target-sdk.test.ts` fails
+      until the latest recorded row matches the installed react-native.
 
 ---
 
