@@ -62,7 +62,7 @@ Fill in at minimum:
 | Variable | Where to get it |
 | --- | --- |
 | `EXPO_PUBLIC_SHOPIFY_STORE_DOMAIN` | Your permanent `*.myshopify.com` domain |
-| `EXPO_PUBLIC_SHOPIFY_STOREFRONT_TOKEN` | Storefront API access token — see [shopify-setup.md](docs/shopify-setup.md) |
+| `EXPO_PUBLIC_SHOPIFY_STOREFRONT_TOKEN` | Storefront API public access token from the Headless sales channel — see [shopify-setup.md](docs/shopify-setup.md) |
 
 ```sh
 npm run check:env      # validates .env and pings the Storefront API with your token
