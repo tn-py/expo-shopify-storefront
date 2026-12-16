@@ -99,7 +99,7 @@ function checkStorefrontToken(value) {
   const key = 'EXPO_PUBLIC_SHOPIFY_STOREFRONT_TOKEN';
   const trimmed = (value ?? '').trim();
   if (isBlank(trimmed)) {
-    return [error(key, 'Required — Storefront API access token (Shopify admin → Develop apps).')];
+    return [error(key, 'Required — Storefront API public access token (Headless sales channel → your storefront → Storefront API). See docs/shopify-setup.md.')];
   }
   return [ok(key, `set (${trimmed.length} characters)`)];
 }

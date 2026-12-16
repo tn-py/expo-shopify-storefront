@@ -14,30 +14,70 @@ API with your token, reporting a bad token/domain distinctly from a network prob
 
 ## 1. Storefront API access token (required)
 
-1. Shopify admin → **Settings → Apps and sales channels → Develop apps**.
-2. **Create an app** (name it e.g. "Mobile app"). Open it → **Configuration** →
-   **Storefront API** → **Configure**.
-3. Enable these scopes:
-   - `unauthenticated_read_product_listings`
-   - `unauthenticated_read_product_inventory`
-   - `unauthenticated_read_product_tags`
-   - `unauthenticated_write_checkouts`
-   - `unauthenticated_read_checkouts`
-   - `unauthenticated_read_content`
-4. **Install** the app. Under **API credentials** copy the
-   **Storefront API access token** (public — safe to ship in the bundle).
-5. Put it in `.env`:
-   ```
-   EXPO_PUBLIC_SHOPIFY_STORE_DOMAIN=your-store.myshopify.com
-   EXPO_PUBLIC_SHOPIFY_STOREFRONT_TOKEN=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
-   ```
-   Use the permanent `*.myshopify.com` domain, not a custom domain.
+The app needs a Storefront API **public** access token. The public token is made for mobile apps
+and is safe to ship in the bundle. Never put a **private** Storefront token or an Admin API token
+in `.env`: every `EXPO_PUBLIC_*` value ends up inside the app.
+
+> **Already have a custom app from the Shopify admin?** Shopify stopped letting you create custom
+> apps in the admin (**Settings → Apps and sales channels → Develop apps**) on January 1, 2026
+> ([changelog](https://shopify.dev/changelog/posts/legacy-custom-apps-can-t-be-created-after-january-1-2026)).
+> Apps created there before that date keep working: copy the **Storefront API access token**
+> from the app's **API credentials** page, check that the app has the
+> [Storefront API scopes](#storefront-api-scopes) (under **Configuration → Storefront API**), and
+> skip to [Put the token in `.env`](#put-the-token-in-env). New setups use option A or B below.
+
+### Option A: Headless channel (recommended, no code)
+
+1. Install the [Headless](https://apps.shopify.com/headless) sales channel from the Shopify App
+   Store.
+2. When the channel opens, click **Create storefront**. (Later you can add more from Shopify
+   admin → **Sales channels → Headless → Add storefront**.)
+3. On the storefront's page, under **Manage API access**, click **Manage** beside
+   **Storefront API**.
+4. In the **Credentials** card, copy the **public access token**. Leave the private access token
+   alone: it is for server-side code only, and this app has no server.
+5. In the **Storefront API permissions** card, check that the scopes listed under
+   [Storefront API scopes](#storefront-api-scopes) are enabled. Shopify creates a default set when
+   you install the channel; if any are missing, click the edit icon, tick them and save. The
+   permissions are shared by every storefront in the channel.
+
+### Option B: Dev Dashboard app (for developers)
+
+Create an app in the
+[Dev Dashboard](https://shopify.dev/docs/apps/build/dev-dashboard/create-apps-using-dev-dashboard),
+give it the [Storefront API scopes](#storefront-api-scopes) below, release a version and install it
+on your store. Shopify doesn't show a Storefront token for Dev Dashboard apps in the admin: a
+developer creates the public token with the Admin API
+[`storefrontAccessTokenCreate`](https://shopify.dev/docs/api/admin-graphql/latest/mutations/storefrontAccessTokenCreate)
+mutation, authenticating with an Admin API access token obtained from the app's client ID and
+secret. Use option A unless you already manage your apps in the Dev Dashboard.
+
+### Storefront API scopes
+
+With the Headless channel, confirm these in option A step 5; a Dev Dashboard app must be
+configured with them:
+
+- `unauthenticated_read_product_listings`
+- `unauthenticated_read_product_inventory`
+- `unauthenticated_read_product_tags`
+- `unauthenticated_write_checkouts`
+- `unauthenticated_read_checkouts`
+- `unauthenticated_read_content`
+
+### Put the token in `.env`
+
+```
+EXPO_PUBLIC_SHOPIFY_STORE_DOMAIN=your-store.myshopify.com
+EXPO_PUBLIC_SHOPIFY_STOREFRONT_TOKEN=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+```
+
+Use the permanent `*.myshopify.com` domain, not a custom domain.
 
 ## 2. Products, collections & publication
 
 The Home screen lists **collections**; make sure you have a few, each with
-products. Products must be **published to the sales channel** tied to your
-Storefront API app — setting a product to *Active* is not enough. If products
+products. Products must be **published to the sales channel** your token belongs
+to (**Headless** if you used option A) — setting a product to *Active* is not enough. If products
 don't appear, check **Product → Publishing** and the app's channel/publication.
 
 Brand logo on the Home screen is pulled automatically from

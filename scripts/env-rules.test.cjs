@@ -51,6 +51,13 @@ describe('checkStorefrontToken', () => {
   it('is ok when present', () => {
     expect(levels(checkStorefrontToken('a'.repeat(32)))).toEqual(['ok']);
   });
+
+  it('points to the Headless sales channel when blank', () => {
+    const results = checkStorefrontToken('');
+    expect(results).toHaveLength(1);
+    expect(results[0].message).toContain('Headless');
+    expect(results[0].message).not.toContain('Develop apps');
+  });
 });
 
 describe('checkApiVersion', () => {

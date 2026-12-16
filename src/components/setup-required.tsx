@@ -38,6 +38,10 @@ export function SetupGuide() {
       </AppText>
       <AppText variant="code">EXPO_PUBLIC_SHOPIFY_STORE_DOMAIN</AppText>
       <AppText variant="code">EXPO_PUBLIC_SHOPIFY_STOREFRONT_TOKEN</AppText>
+      <AppText tone="textSecondary" variant="caption">
+        Get the token from the Headless sales channel (Shopify App Store): Create storefront →
+        Storefront API → public access token.
+      </AppText>
 
       <AppText variant="captionStrong" style={{ marginTop: Spacing.two }}>
         3. Check it
