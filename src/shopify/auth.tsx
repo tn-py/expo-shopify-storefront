@@ -137,6 +137,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [customerProfileError, setCustomerProfileError] = useState<string | null>(null);
   const profileRequestVersion = useRef(0);
   const profileAccessToken = useRef<string | null>(null);
+  const refreshInFlight = useRef<Promise<string | null> | null>(null);
+  const sessionEpoch = useRef(0);
 
   useEffect(() => {
     tokensRef.current = tokens;
@@ -155,6 +157,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const clearCustomerSession = useCallback(async (): Promise<void> => {
+    sessionEpoch.current += 1;
+    refreshInFlight.current = null;
     const idToken = tokensRef.current?.idToken ?? null;
     await AsyncStorage.setItem(SIGNED_OUT_TOMBSTONE_KEY, '1');
     tokensRef.current = null;
@@ -183,32 +187,46 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [queryClient]);
 
   const getAccessToken = useCallback(async (): Promise<string | null> => {
-    const current = tokensRef.current ?? (await loadTokens());
-    if (!current) return null;
+    const loaded = tokensRef.current ?? (await loadTokens());
+    if (!loaded) return null;
+    const current = tokensRef.current ?? loaded;
+    if (refreshInFlight.current) return refreshInFlight.current;
     if (Date.now() < current.expiresAt - 60_000) return current.accessToken;
     if (!current.refreshToken) {
       if (Date.now() < current.expiresAt) return current.accessToken;
       await clearCustomerSession();
       return null;
     }
-    try {
-      const r = await AuthSession.refreshAsync(
-        {
-          clientId: ShopifyEnv.customerAccountClientId,
-          refreshToken: current.refreshToken,
-        },
-        discovery,
-      );
-      const next = toStored(r);
-      next.refreshToken = next.refreshToken ?? current.refreshToken;
-      await saveTokens(next);
-      tokensRef.current = next;
-      setTokens(next);
-      return next.accessToken;
-    } catch {
-      await clearCustomerSession();
-      return null;
-    }
+    const epoch = sessionEpoch.current;
+    const refreshToken = current.refreshToken;
+    let refresh: Promise<string | null> | null = null;
+    refresh = (async (): Promise<string | null> => {
+      try {
+        const r = await AuthSession.refreshAsync(
+          {
+            clientId: ShopifyEnv.customerAccountClientId,
+            refreshToken,
+          },
+          discovery,
+        );
+        if (sessionEpoch.current !== epoch) return null;
+        const next = toStored(r);
+        next.refreshToken = next.refreshToken ?? refreshToken;
+        await saveTokens(next);
+        if (sessionEpoch.current !== epoch) return null;
+        tokensRef.current = next;
+        setTokens(next);
+        return next.accessToken;
+      } catch {
+        if (sessionEpoch.current !== epoch) return null;
+        await clearCustomerSession();
+        return null;
+      } finally {
+        if (refreshInFlight.current === refresh) refreshInFlight.current = null;
+      }
+    })();
+    refreshInFlight.current = refresh;
+    return refresh;
   }, [clearCustomerSession]);
 
   const loadCustomerProfile = useCallback(async (token: string): Promise<void> => {
@@ -311,6 +329,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const stored = toStored(exchange);
     await saveTokens(stored);
     await AsyncStorage.removeItem(SIGNED_OUT_TOMBSTONE_KEY);
+    sessionEpoch.current += 1;
+    refreshInFlight.current = null;
     tokensRef.current = stored;
     setTokens(stored);
     track('login');
