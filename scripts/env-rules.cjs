@@ -33,6 +33,8 @@ const KNOWN_ENV_KEYS = [
   'EXPO_PUBLIC_APP_COLOR_SCHEME',
   'EXPO_PUBLIC_SUPPORT_EMAIL',
   'EXPO_PUBLIC_ABOUT_URL',
+  'EXPO_PUBLIC_PRIVACY_POLICY_URL',
+  'EXPO_PUBLIC_TERMS_URL',
   'EXPO_PUBLIC_SHOPIFY_COUNTRY',
   'EXPO_PUBLIC_SHOPIFY_LANGUAGE',
   'EXPO_PUBLIC_SHOPIFY_LOCALIZE',
@@ -238,6 +240,38 @@ function checkHttpsUrl(key, value) {
   return [ok(key, trimmed)];
 }
 
+/**
+ * `EXPO_PUBLIC_PRIVACY_POLICY_URL` — required (https only) before publishing a
+ * store build: the App Store requires an in-app privacy policy link. A set but
+ * invalid value is an error even without a configured store, because the app
+ * would silently hide the link.
+ */
+function checkPrivacyPolicyUrl(value, storeConfigured) {
+  const key = 'EXPO_PUBLIC_PRIVACY_POLICY_URL';
+  const trimmed = (value ?? '').trim();
+  if (isBlank(trimmed)) {
+    if (storeConfigured) {
+      return [
+        error(
+          key,
+          'Required before publishing — the App Store requires an in-app privacy policy link; set it to an https:// URL.',
+        ),
+      ];
+    }
+    return [info(key, 'not set — required once a store is configured')];
+  }
+  let parsed;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return [error(key, `"${trimmed}" isn't a valid URL — the app hides this link.`)];
+  }
+  if (parsed.protocol !== 'https:') {
+    return [error(key, `"${trimmed}" must be https:// — the app hides this link.`)];
+  }
+  return [ok(key, trimmed)];
+}
+
 /** `EXPO_PUBLIC_SUPPORT_EMAIL` — optional, basic format check. */
 function checkSupportEmail(value) {
   const key = 'EXPO_PUBLIC_SUPPORT_EMAIL';
@@ -307,6 +341,11 @@ function checkUnknownKeys(envKeys, knownKeys = KNOWN_ENV_KEYS) {
  * after Node's `--env-file-if-exists` has loaded `.env`). Pure — no I/O.
  */
 function buildReport(env, now = new Date()) {
+  const domain = (env.EXPO_PUBLIC_SHOPIFY_STORE_DOMAIN ?? '').trim();
+  const token = (env.EXPO_PUBLIC_SHOPIFY_STOREFRONT_TOKEN ?? '').trim();
+  const storeConfigured = domain.length > 0
+    && !PLACEHOLDER_DOMAIN_PREFIXES.some((prefix) => domain.startsWith(prefix))
+    && token.length > 0;
   const results = [
     ...checkStoreDomain(env.EXPO_PUBLIC_SHOPIFY_STORE_DOMAIN),
     ...checkStorefrontToken(env.EXPO_PUBLIC_SHOPIFY_STOREFRONT_TOKEN),
@@ -324,6 +363,8 @@ function buildReport(env, now = new Date()) {
     ),
     ...checkHttpsUrl('EXPO_PUBLIC_SHOPIFY_CUSTOMER_ACCOUNT_MANAGE_URL', env.EXPO_PUBLIC_SHOPIFY_CUSTOMER_ACCOUNT_MANAGE_URL),
     ...checkHttpsUrl('EXPO_PUBLIC_ABOUT_URL', env.EXPO_PUBLIC_ABOUT_URL),
+    ...checkPrivacyPolicyUrl(env.EXPO_PUBLIC_PRIVACY_POLICY_URL, storeConfigured),
+    ...checkHttpsUrl('EXPO_PUBLIC_TERMS_URL', env.EXPO_PUBLIC_TERMS_URL),
     ...checkSupportEmail(env.EXPO_PUBLIC_SUPPORT_EMAIL),
     ...checkUniversalLinkDomains(env.EXPO_PUBLIC_APP_UNIVERSAL_LINK_DOMAINS),
     ...checkOneSignalMode(env.EXPO_PUBLIC_ONESIGNAL_IOS_MODE),
@@ -346,6 +387,7 @@ module.exports = {
   checkColorScheme,
   checkCustomerAccounts,
   checkHttpsUrl,
+  checkPrivacyPolicyUrl,
   checkSupportEmail,
   checkUniversalLinkDomains,
   checkOneSignalMode,

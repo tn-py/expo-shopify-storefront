@@ -41,6 +41,13 @@ you submit. They are not legal advice and do not guarantee approval.
   and Google Play
   [Data safety section](https://support.google.com/googleplay/android-developer/answer/10787469).
 
+## Privacy policy link
+
+Both stores also require a privacy policy URL. Enter it in the App Store Connect
+and Google Play Console store listing, and set it in the app with
+`EXPO_PUBLIC_PRIVACY_POLICY_URL` (shown on the Account tab and the `/setup`
+screen). Write the policy to describe the data rows that apply to your build.
+
 ## Answers
 
 | ID | Field | SDK | Env key | Data type | Collected? | Linked to you? | Used for tracking? | Purpose | Source (file:line) | Apple label value | Play Data safety value | If removed |

@@ -12,7 +12,12 @@ const mockSignOut = jest.fn();
 const mockSignIn = jest.fn();
 let mockAuthenticated = false;
 let mockManagementUrl = 'https://accounts.example.com/addresses';
+let mockPrivacyPolicyUrl = '';
+let mockTermsUrl = '';
 
+jest.mock('expo-linking', () => ({
+  openURL: jest.fn(() => Promise.resolve(true)),
+}));
 jest.mock('expo-router', () => ({
   Link: ({ children }: { children: React.ReactNode }) => children,
   Stack: { Screen: () => null },
@@ -42,6 +47,8 @@ jest.mock('@/shopify/env', () => ({
   isCustomerAccountConfigured: true,
   ShopifyEnv: {
     get customerAccountManagementUrl() { return mockManagementUrl; },
+    get privacyPolicyUrl() { return mockPrivacyPolicyUrl; },
+    get termsUrl() { return mockTermsUrl; },
     country: '',
     language: '',
     localize: 'device',
@@ -72,12 +79,15 @@ const customer = jest.requireMock('@/shopify/customer') as {
   useOrder: jest.Mock;
 };
 const cart = jest.requireMock('@/shopify/cart') as { useCart: jest.Mock };
+const Linking = jest.requireMock('expo-linking') as { openURL: jest.Mock };
 
 beforeEach(() => {
   jest.clearAllMocks();
   mockOrderId = encodeURIComponent('gid://shopify/Order/123');
   mockAuthenticated = false;
   mockManagementUrl = 'https://accounts.example.com/addresses';
+  mockPrivacyPolicyUrl = '';
+  mockTermsUrl = '';
   mockSignOut.mockResolvedValue(undefined);
   mockSignIn.mockResolvedValue(undefined);
   delete process.env.EXPO_PUBLIC_SUPPORT_EMAIL;
@@ -222,6 +232,38 @@ it('shows signed-in identity, accessible account destinations, and confirms sign
   });
   expect(mockSignOut).toHaveBeenCalledTimes(1);
   alert.mockRestore();
+});
+
+it('opens configured privacy policy and terms links from the account menu', async () => {
+  mockPrivacyPolicyUrl = 'https://example.com/privacy';
+  mockTermsUrl = 'https://example.com/terms';
+  const view = await render(<AccountScreen />);
+
+  const privacy = view.getByRole('button', { name: 'Privacy policy' });
+  const terms = view.getByRole('button', { name: 'Terms of use' });
+
+  await act(async () => {
+    fireEvent.press(privacy);
+  });
+  await act(async () => {
+    fireEvent.press(terms);
+  });
+
+  expect(Linking.openURL).toHaveBeenCalledWith('https://example.com/privacy');
+  expect(Linking.openURL).toHaveBeenCalledWith('https://example.com/terms');
+});
+
+it.each([
+  ['unset', '', ''],
+  ['insecure http', 'http://example.com/privacy', 'http://example.com/terms'],
+  ['malformed', 'not a url', 'not a url'],
+])('hides privacy policy and terms rows when %s', async (_case, privacy, terms) => {
+  mockPrivacyPolicyUrl = privacy;
+  mockTermsUrl = terms;
+  const view = await render(<AccountScreen />);
+
+  expect(view.queryByRole('button', { name: 'Privacy policy' })).toBeNull();
+  expect(view.queryByRole('button', { name: 'Terms of use' })).toBeNull();
 });
 
 it('exposes an accessible shared order card with separate status badges', async () => {

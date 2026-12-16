@@ -20,6 +20,10 @@ export const ShopifyEnv = {
   /** Hosted Shopify customer-account page used for view-only address management. */
   customerAccountManagementUrl:
     process.env.EXPO_PUBLIC_SHOPIFY_CUSTOMER_ACCOUNT_MANAGE_URL?.trim() ?? '',
+  /** In-app privacy policy link (https only; validated by `safeHttpsUrl`). */
+  privacyPolicyUrl: process.env.EXPO_PUBLIC_PRIVACY_POLICY_URL?.trim() ?? '',
+  /** Optional in-app terms of use link (https only; validated by `safeHttpsUrl`). */
+  termsUrl: process.env.EXPO_PUBLIC_TERMS_URL?.trim() ?? '',
   /** OAuth base, e.g. https://shopify.com/authentication/<shop-id> */
   customerAccountApiUrl,
   shopId,

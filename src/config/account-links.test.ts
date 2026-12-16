@@ -1,6 +1,7 @@
 import {
   parseSupportEmail,
   safeCustomerAccountManagementUrl,
+  safeHttpsUrl,
   supportMailtoUrl,
 } from './account-links';
 
@@ -32,5 +33,15 @@ describe('account link configuration', () => {
     expect(safeCustomerAccountManagementUrl('https://accounts.example.com/addresses'))
       .toBe('https://accounts.example.com/addresses');
     expect(safeCustomerAccountManagementUrl('javascript:alert(1)')).toBeNull();
+  });
+
+  it('accepts only https URLs for legal links', () => {
+    expect(safeHttpsUrl('https://example.com/privacy')).toBe('https://example.com/privacy');
+    expect(safeHttpsUrl('http://example.com/privacy')).toBeNull();
+    expect(safeHttpsUrl('javascript:alert(1)')).toBeNull();
+    expect(safeHttpsUrl('mailto:legal@example.com')).toBeNull();
+    expect(safeHttpsUrl('not a url')).toBeNull();
+    expect(safeHttpsUrl('')).toBeNull();
+    expect(safeHttpsUrl(undefined)).toBeNull();
   });
 });

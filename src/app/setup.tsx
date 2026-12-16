@@ -1,6 +1,7 @@
 import { ScrollView, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { LegalLinks } from '@/components/legal-links';
 import { SetupGuide } from '@/components/setup-required';
 import { AppSurface } from '@/components/ui/app-surface';
 import { AppText } from '@/components/ui/app-text';
@@ -47,6 +48,8 @@ export default function SetupScreen() {
           Full walkthrough — scopes, publishing products, checkout test mode —
           is in docs/shopify-setup.md.
         </AppText>
+
+        <LegalLinks />
       </ScrollView>
     </AppSurface>
   );

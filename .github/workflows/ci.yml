@@ -83,6 +83,8 @@ jobs:
           EXPO_PUBLIC_SHOPIFY_CUSTOMER_ACCOUNT_MANAGE_URL=https://ci-synthetic-shop.myshopify.com/account
           EXPO_PUBLIC_ABOUT_URL=https://example.com/about
           EXPO_PUBLIC_SUPPORT_EMAIL=support@example.com
+          EXPO_PUBLIC_PRIVACY_POLICY_URL=https://example.com/privacy
+          EXPO_PUBLIC_TERMS_URL=https://example.com/terms
           EXPO_PUBLIC_APP_UNIVERSAL_LINK_DOMAINS=shop.example.com
           EXPO_PUBLIC_ONESIGNAL_IOS_MODE=development
           EXPO_PUBLIC_SENTRY_DSN=https://examplekey@o0.ingest.sentry.io/0
