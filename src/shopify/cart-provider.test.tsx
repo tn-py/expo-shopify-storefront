@@ -244,6 +244,175 @@ describe('CartProvider identity synchronization', () => {
     await waitFor(() => expect(latestCartContext?.cart).toBeNull());
     expect(persistedCartId).toBeNull();
   });
+
+  it(`re-keys the cart on sign-out so a different customer never checks out with the previous customer's token or cart`, async () => {
+    let persistedCartId: string | null = 'cart-1';
+    mockStorage.setItem.mockImplementation(async (_key, value) => { persistedCartId = value; });
+    mockStorage.removeItem.mockImplementation(async () => { persistedCartId = null; });
+    mockStorefront.mockImplementation(async (operation: string, variables: { cartId?: string; id?: string; buyerIdentity?: { email?: string } }) => {
+      if (operation === CART_QUERY) return { cart: makeCart(1, 1, null, 'cart-1') };
+      if (operation === CART_BUYER_IDENTITY_UPDATE) {
+        return {
+          cartBuyerIdentityUpdate: {
+            cart: makeCart(1, 1, variables.buyerIdentity?.email ?? null, variables.cartId ?? 'cart-1'),
+            userErrors: [],
+            warnings: [],
+          },
+        };
+      }
+      if (operation === CART_CREATE) {
+        return { cartCreate: { cart: makeCart(1, 1, null, 'cart-2'), userErrors: [], warnings: [] } };
+      }
+      throw new Error('unexpected operation');
+    });
+
+    // 1. Guest with a persisted cart.
+    const view = await render(<CartProvider><Probe /></CartProvider>);
+    await waitFor(() => expect(latestCartContext?.ready).toBe(true));
+    expect(latestCartContext?.cart?.id).toBe('cart-1');
+
+    // 2. Customer A signs in and is synced onto cart-1.
+    mockAuthState = {
+      ...mockAuthState,
+      isAuthenticated: true,
+      customer: { id: 'customer-a', firstName: 'A', lastName: null, emailAddress: 'a@example.com' },
+      customerProfileStatus: 'ready',
+      getAccessToken: jest.fn(async () => 'token-a'),
+    };
+    await view.rerender(<CartProvider><Probe /></CartProvider>);
+    await waitFor(() => expect(latestCartContext?.buyerIdentityReady).toBe(true));
+    expect(mockStorefront).toHaveBeenCalledWith(CART_BUYER_IDENTITY_UPDATE, {
+      cartId: 'cart-1',
+      buyerIdentity: { customerAccessToken: 'token-a', countryCode: 'US' },
+      country: 'US',
+      language: 'EN',
+    });
+
+    // 3. Sign-out re-keys the device onto a fresh guest cart.
+    const signOutBoundary = mockStorefront.mock.calls.length;
+    mockAuthState = {
+      ...mockAuthState,
+      isAuthenticated: false,
+      customer: null,
+      customerProfileStatus: 'idle',
+      getAccessToken: jest.fn(async () => null),
+    };
+    await view.rerender(<CartProvider><Probe /></CartProvider>);
+    await waitFor(() => expect(latestCartContext?.cart?.id).toBe('cart-2'));
+    await waitFor(() => expect(persistedCartId).toBe('cart-2'));
+
+    // 4. Customer B signs in on the same device.
+    mockAuthState = {
+      ...mockAuthState,
+      isAuthenticated: true,
+      customer: { id: 'customer-b', firstName: 'B', lastName: null, emailAddress: 'b@example.com' },
+      customerProfileStatus: 'ready',
+      getAccessToken: jest.fn(async () => 'token-b'),
+    };
+    await view.rerender(<CartProvider><Probe /></CartProvider>);
+    await waitFor(() => expect(latestCartContext?.buyerIdentityReady).toBe(true));
+
+    // 5. Checkout preparation runs syncBuyerIdentity() immediately before presenting.
+    await act(async () => {
+      await latestCartContext!.syncBuyerIdentity();
+    });
+
+    // a. Re-keyed: context and persisted ids are cart-2, and the sign-out cart
+    //    creation carried country only (no email, no token).
+    expect(latestCartContext?.cart?.id).toBe('cart-2');
+    expect(persistedCartId).toBe('cart-2');
+    const createCalls = mockStorefront.mock.calls.filter(([operation]) => operation === CART_CREATE);
+    expect(createCalls).toHaveLength(1);
+    expect(createCalls[0][1].buyerIdentity).toEqual({ countryCode: 'US' });
+
+    const callsAfterSignOut = mockStorefront.mock.calls.slice(signOutBoundary);
+
+    // b. A's token/email never reach B's checkout.
+    expect(callsAfterSignOut.some(([, variables]) =>
+      variables?.buyerIdentity?.customerAccessToken === 'token-a' ||
+      variables?.buyerIdentity?.email === 'a@example.com')).toBe(false);
+
+    // c. A's cart is never referenced after sign-out.
+    expect(callsAfterSignOut.some(([, variables]) =>
+      variables?.cartId === 'cart-1' || variables?.id === 'cart-1')).toBe(false);
+
+    // d. B's checkout identity is synced onto cart-2 with B's token.
+    const identityUpdates = mockStorefront.mock.calls.filter(([operation]) => operation === CART_BUYER_IDENTITY_UPDATE);
+    expect(identityUpdates.at(-1)?.[1]).toEqual({
+      cartId: 'cart-2',
+      buyerIdentity: { customerAccessToken: 'token-b', countryCode: 'US' },
+      country: 'US',
+      language: 'EN',
+    });
+    expect(latestCartContext?.cart?.checkoutUrl).toBe('https://shop.example/checkouts/cart-2');
+
+    // e. Checkout-ready state.
+    expect(latestCartContext?.buyerIdentityReady).toBe(true);
+  });
+
+  it('re-synchronizes buyer identity with the rotated token after a refresh, and only once per token', async () => {
+    const customer = { id: 'customer-1', firstName: 'M', lastName: null, emailAddress: 'member@example.com' };
+    const getAccessToken = jest.fn(async () => 'token-1' as string | null);
+    mockAuthState = {
+      ...mockAuthState,
+      isAuthenticated: true,
+      customer,
+      customerProfileStatus: 'ready',
+      getAccessToken,
+    };
+    mockStorefront.mockImplementation(async (operation: string, variables: { cartId?: string; buyerIdentity?: { email?: string } }) => {
+      if (operation === CART_QUERY) return { cart: makeCart(1, 1, null, 'cart-1') };
+      if (operation === CART_BUYER_IDENTITY_UPDATE) {
+        return {
+          cartBuyerIdentityUpdate: {
+            cart: makeCart(1, 1, variables.buyerIdentity?.email ?? 'member@example.com', variables.cartId ?? 'cart-1'),
+            userErrors: [],
+            warnings: [],
+          },
+        };
+      }
+      throw new Error('unexpected operation');
+    });
+
+    await render(<CartProvider><Probe /></CartProvider>);
+    await waitFor(() => expect(latestCartContext?.buyerIdentityReady).toBe(true));
+    await waitFor(() => expect(mockStorefront).toHaveBeenCalledWith(CART_BUYER_IDENTITY_UPDATE, {
+      cartId: 'cart-1',
+      buyerIdentity: { customerAccessToken: 'token-1', countryCode: 'US' },
+      country: 'US',
+      language: 'EN',
+    }));
+    expect(latestCartContext?.buyerIdentityReady).toBe(true);
+
+    // Rotate the token in place on the same mock, without changing the auth
+    // target (same customer reference) and without rerendering.
+    const updatesBeforeRotation = mockStorefront.mock.calls
+      .filter(([operation]) => operation === CART_BUYER_IDENTITY_UPDATE).length;
+    getAccessToken.mockResolvedValue('token-2');
+
+    // a. One new sync with the rotated token.
+    await act(async () => {
+      await latestCartContext!.syncBuyerIdentity();
+    });
+    expect(latestCartContext?.buyerIdentityReady).toBe(true);
+    const updatesAfterRotation = mockStorefront.mock.calls
+      .filter(([operation]) => operation === CART_BUYER_IDENTITY_UPDATE);
+    expect(updatesAfterRotation).toHaveLength(updatesBeforeRotation + 1);
+    expect(updatesAfterRotation.at(-1)?.[1]).toEqual({
+      cartId: 'cart-1',
+      buyerIdentity: { customerAccessToken: 'token-2', countryCode: 'US' },
+      country: 'US',
+      language: 'EN',
+    });
+
+    // b. A repeat sync with the same token is a no-op.
+    const callsBeforeRepeat = mockStorefront.mock.calls.length;
+    await act(async () => {
+      await latestCartContext!.syncBuyerIdentity();
+    });
+    expect(mockStorefront.mock.calls.length).toBe(callsBeforeRepeat);
+    expect(latestCartContext?.buyerIdentityReady).toBe(true);
+  });
 });
 
 describe('CartProvider discount codes', () => {
