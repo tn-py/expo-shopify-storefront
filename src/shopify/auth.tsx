@@ -237,12 +237,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setCustomer(nextCustomer);
       setCustomerProfileStatus('ready');
       if (nextCustomer.id) {
-        // Identify by the stable Shopify customer GID, never the email — the
-        // email is only ever sent along as a person property.
-        identify(
-          nextCustomer.id,
-          nextCustomer.emailAddress ? { email: nextCustomer.emailAddress } : undefined,
-        );
+        // Identify by the stable Shopify customer GID only, with no person properties.
+        identify(nextCustomer.id);
         setMonitoringUser(nextCustomer.id);
       }
       if (nextCustomer.id ?? nextCustomer.emailAddress) {

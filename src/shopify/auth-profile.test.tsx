@@ -225,7 +225,7 @@ it('surfaces profile load failure and recovers through an explicit retry', async
   expect(latestAuth?.customer?.emailAddress).toBe('member@example.com');
 });
 
-it('identifies analytics by the stable Shopify customer GID, sending email only as a property', async () => {
+it('identifies analytics by the Shopify customer GID only, with no email or person properties', async () => {
   mockFetch.mockResolvedValueOnce({
     json: async () => ({
       data: {
@@ -242,8 +242,18 @@ it('identifies analytics by the stable Shopify customer GID, sending email only 
 
   await waitFor(() => expect(latestAuth?.customerProfileStatus).toBe('ready'));
 
-  expect(mockIdentify).toHaveBeenCalledWith('gid://shopify/Customer/1', { email: 'member@example.com' });
-  expect(mockIdentify).not.toHaveBeenCalledWith('member@example.com', expect.anything());
+  expect(mockIdentify).toHaveBeenCalledTimes(1);
+  expect(mockIdentify.mock.calls[0]).toEqual(['gid://shopify/Customer/1']);
+  expect(JSON.stringify(mockIdentify.mock.calls)).not.toContain('member@example.com');
+  const hasEmailLikeKey = (value: unknown): boolean => {
+    if (!value || typeof value !== 'object') return false;
+    return Object.entries(value).some(
+      ([key, nested]) => /e-?mail/i.test(key) || hasEmailLikeKey(nested),
+    );
+  };
+  for (const call of mockIdentify.mock.calls as unknown[][]) {
+    expect(call.some(hasEmailLikeKey)).toBe(false);
+  }
   expect(mockSetMonitoringUser).toHaveBeenCalledWith('gid://shopify/Customer/1');
 });
 
