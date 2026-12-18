@@ -88,6 +88,45 @@ const sentryPlugin: NonNullable<ExpoConfig['plugins']> = sentryDsn
  */
 const applePayMerchantId = pick(env.EXPO_PUBLIC_APPLE_PAY_MERCHANT_ID, '');
 
+/**
+ * iOS privacy manifest (`PrivacyInfo.xcprivacy`), emitted by `expo prebuild`
+ * from `ios.privacyManifests` below (never hand-edit the generated `ios/` dir).
+ * Required-reason API categories/reasons are the union shipped by installed
+ * packages — `src/lib/ios-privacy-manifest.test.ts` fails when a package adds
+ * one that is not declared here. Collected data types are the template
+ * defaults from `docs/store-privacy-answers.md` (decision D1: conditional rows
+ * are documented for the store forms but not declared in the manifest).
+ */
+const PRIVACY_ACCESSED_API_TYPES: NonNullable<
+  NonNullable<ExpoConfig['ios']>['privacyManifests']
+>['NSPrivacyAccessedAPITypes'] = [
+  {
+    NSPrivacyAccessedAPIType: 'NSPrivacyAccessedAPICategoryUserDefaults',
+    NSPrivacyAccessedAPITypeReasons: ['CA92.1'],
+  },
+  {
+    NSPrivacyAccessedAPIType: 'NSPrivacyAccessedAPICategoryFileTimestamp',
+    NSPrivacyAccessedAPITypeReasons: ['C617.1', '0A2A.1', '3B52.1'],
+  },
+  {
+    NSPrivacyAccessedAPIType: 'NSPrivacyAccessedAPICategoryDiskSpace',
+    NSPrivacyAccessedAPITypeReasons: ['E174.1', '85F4.1'],
+  },
+  {
+    NSPrivacyAccessedAPIType: 'NSPrivacyAccessedAPICategorySystemBootTime',
+    NSPrivacyAccessedAPITypeReasons: ['35F9.1'],
+  },
+];
+
+const PRIVACY_COLLECTED_DATA_TYPES = [
+  'NSPrivacyCollectedDataTypeName',
+  'NSPrivacyCollectedDataTypeEmailAddress',
+  'NSPrivacyCollectedDataTypePhoneNumber',
+  'NSPrivacyCollectedDataTypePhysicalAddress',
+  'NSPrivacyCollectedDataTypePurchaseHistory',
+  'NSPrivacyCollectedDataTypeCoarseLocation',
+];
+
 export default (): ExpoConfig => ({
   name: APP_NAME,
   slug: APP_SLUG,
@@ -105,6 +144,16 @@ export default (): ExpoConfig => ({
     // Sheet Kit) — no proprietary encryption, so skip the export-compliance
     // prompt on every App Store Connect upload.
     infoPlist: { ITSAppUsesNonExemptEncryption: false },
+    privacyManifests: {
+      NSPrivacyTracking: false,
+      NSPrivacyAccessedAPITypes: PRIVACY_ACCESSED_API_TYPES,
+      NSPrivacyCollectedDataTypes: PRIVACY_COLLECTED_DATA_TYPES.map((dataType) => ({
+        NSPrivacyCollectedDataType: dataType,
+        NSPrivacyCollectedDataTypeLinked: true,
+        NSPrivacyCollectedDataTypeTracking: false,
+        NSPrivacyCollectedDataTypePurposes: ['NSPrivacyCollectedDataTypePurposeAppFunctionality'],
+      })),
+    },
     ...(linkDomains.length
       ? { associatedDomains: linkDomains.map((d) => `applinks:${d}`) }
       : {}),
