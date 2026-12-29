@@ -34,6 +34,7 @@ const KNOWN_ENV_KEYS = [
   'EXPO_PUBLIC_SUPPORT_EMAIL',
   'EXPO_PUBLIC_ABOUT_URL',
   'EXPO_PUBLIC_PRIVACY_POLICY_URL',
+  'EXPO_PUBLIC_ACCOUNT_DELETION_URL',
   'EXPO_PUBLIC_TERMS_URL',
   'EXPO_PUBLIC_SHOPIFY_COUNTRY',
   'EXPO_PUBLIC_SHOPIFY_LANGUAGE',
@@ -272,6 +273,52 @@ function checkPrivacyPolicyUrl(value, storeConfigured) {
   return [ok(key, trimmed)];
 }
 
+const ACCOUNT_DELETION_PLACEHOLDER_ROOTS = ['example.com', 'example.org', 'example.net'];
+
+function isPlaceholderAccountDeletionHost(hostname) {
+  const host = hostname.toLowerCase();
+  return (
+    ACCOUNT_DELETION_PLACEHOLDER_ROOTS.some((root) => host === root || host.endsWith(`.${root}`))
+    || host.startsWith('your-store')
+    || host.startsWith('example-store')
+  );
+}
+
+/**
+ * `EXPO_PUBLIC_ACCOUNT_DELETION_URL` — with customer accounts configured a bad
+ * or missing value is an error (App Store Guideline 5.1.1(v)); without them it
+ * is only reported as info/warn. See `docs/account-deletion.md`.
+ */
+function checkAccountDeletionUrl(value, customerAccountsConfigured) {
+  const key = 'EXPO_PUBLIC_ACCOUNT_DELETION_URL';
+  const trimmed = (value ?? '').trim();
+  const bad = customerAccountsConfigured ? error : warn;
+  if (isBlank(trimmed)) {
+    if (customerAccountsConfigured) {
+      return [
+        error(
+          key,
+          "Required when customer accounts are configured — App Store Guideline 5.1.1(v) requires an in-app way to start account deletion. Set the store's direct account-deletion page (https://). See docs/account-deletion.md.",
+        ),
+      ];
+    }
+    return [info(key, 'not set — required when customer accounts are configured')];
+  }
+  let parsed;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return [bad(key, `"${trimmed}" isn't a valid URL — set the store's direct account-deletion page (https://).`)];
+  }
+  if (parsed.protocol !== 'https:') {
+    return [bad(key, `"${trimmed}" must be https:// — the app opens the account-deletion page in a browser.`)];
+  }
+  if (isPlaceholderAccountDeletionHost(parsed.hostname)) {
+    return [bad(key, `"${trimmed}" looks like a placeholder — set the store's real direct account-deletion page.`)];
+  }
+  return [ok(key, trimmed)];
+}
+
 /** `EXPO_PUBLIC_SUPPORT_EMAIL` — optional, basic format check. */
 function checkSupportEmail(value) {
   const key = 'EXPO_PUBLIC_SUPPORT_EMAIL';
@@ -346,6 +393,9 @@ function buildReport(env, now = new Date()) {
   const storeConfigured = domain.length > 0
     && !PLACEHOLDER_DOMAIN_PREFIXES.some((prefix) => domain.startsWith(prefix))
     && token.length > 0;
+  const customerAccountsConfigured =
+    (env.EXPO_PUBLIC_SHOPIFY_CUSTOMER_ACCOUNT_API_URL ?? '').trim().length > 0
+    && (env.EXPO_PUBLIC_SHOPIFY_CUSTOMER_ACCOUNT_CLIENT_ID ?? '').trim().length > 0;
   const results = [
     ...checkStoreDomain(env.EXPO_PUBLIC_SHOPIFY_STORE_DOMAIN),
     ...checkStorefrontToken(env.EXPO_PUBLIC_SHOPIFY_STOREFRONT_TOKEN),
@@ -364,6 +414,7 @@ function buildReport(env, now = new Date()) {
     ...checkHttpsUrl('EXPO_PUBLIC_SHOPIFY_CUSTOMER_ACCOUNT_MANAGE_URL', env.EXPO_PUBLIC_SHOPIFY_CUSTOMER_ACCOUNT_MANAGE_URL),
     ...checkHttpsUrl('EXPO_PUBLIC_ABOUT_URL', env.EXPO_PUBLIC_ABOUT_URL),
     ...checkPrivacyPolicyUrl(env.EXPO_PUBLIC_PRIVACY_POLICY_URL, storeConfigured),
+    ...checkAccountDeletionUrl(env.EXPO_PUBLIC_ACCOUNT_DELETION_URL, customerAccountsConfigured),
     ...checkHttpsUrl('EXPO_PUBLIC_TERMS_URL', env.EXPO_PUBLIC_TERMS_URL),
     ...checkSupportEmail(env.EXPO_PUBLIC_SUPPORT_EMAIL),
     ...checkUniversalLinkDomains(env.EXPO_PUBLIC_APP_UNIVERSAL_LINK_DOMAINS),
@@ -388,6 +439,7 @@ module.exports = {
   checkCustomerAccounts,
   checkHttpsUrl,
   checkPrivacyPolicyUrl,
+  checkAccountDeletionUrl,
   checkSupportEmail,
   checkUniversalLinkDomains,
   checkOneSignalMode,

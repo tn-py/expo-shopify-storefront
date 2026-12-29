@@ -22,6 +22,8 @@ export const ShopifyEnv = {
     process.env.EXPO_PUBLIC_SHOPIFY_CUSTOMER_ACCOUNT_MANAGE_URL?.trim() ?? '',
   /** In-app privacy policy link (https only; validated by `safeHttpsUrl`). */
   privacyPolicyUrl: process.env.EXPO_PUBLIC_PRIVACY_POLICY_URL?.trim() ?? '',
+  /** Store's direct account-deletion page (https only; see `docs/account-deletion.md`). */
+  accountDeletionUrl: process.env.EXPO_PUBLIC_ACCOUNT_DELETION_URL?.trim() ?? '',
   /** Optional in-app terms of use link (https only; validated by `safeHttpsUrl`). */
   termsUrl: process.env.EXPO_PUBLIC_TERMS_URL?.trim() ?? '',
   /** OAuth base, e.g. https://shopify.com/authentication/<shop-id> */

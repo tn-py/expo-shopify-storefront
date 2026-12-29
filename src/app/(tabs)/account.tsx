@@ -1,5 +1,6 @@
 import * as Linking from 'expo-linking';
 import { Link } from 'expo-router';
+import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -13,12 +14,18 @@ import {
   StatusBadge,
 } from '@/components/ui';
 import {
+  accountDeletionLink,
   configuredSupportEmail,
   safeExternalHttpUrl,
   safeHttpsUrl,
   supportMailtoUrl,
 } from '@/config/account-links';
 import { Spacing } from '@/constants/theme';
+import {
+  clearAccountDeletionNotice,
+  showAccountDeletionNotice,
+  useAccountDeletionNotice,
+} from '@/lib/account-deletion-notice';
 import {
   getPushPermission,
   isPushConfigured,
@@ -34,11 +41,18 @@ export default function AccountScreen() {
   const shop = useShop();
   const [signingIn, setSigningIn] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const showDeletionNotice = useAccountDeletionNotice();
+  const deletionLink = accountDeletionLink(ShopifyEnv.accountDeletionUrl);
   const supportEmail = configuredSupportEmail();
   const supportUrl = supportMailtoUrl(supportEmail);
   const aboutUrl = safeExternalHttpUrl(process.env.EXPO_PUBLIC_ABOUT_URL?.trim());
   const privacyUrl = safeHttpsUrl(ShopifyEnv.privacyPolicyUrl);
   const termsUrl = safeHttpsUrl(ShopifyEnv.termsUrl);
+
+  useEffect(() => {
+    if (auth.isAuthenticated) clearAccountDeletionNotice();
+  }, [auth.isAuthenticated]);
 
   if (!auth.ready) return <StateView mode="loading" title="Loading account…" />;
 
@@ -74,6 +88,57 @@ export default function AccountScreen() {
     );
   };
 
+  const deleteAccount = async (url: string) => {
+    setDeletingAccount(true);
+    try {
+      let result: WebBrowser.WebBrowserResult;
+      try {
+        result = await WebBrowser.openBrowserAsync(url);
+      } catch {
+        Alert.alert('Couldn’t open the deletion page', 'Check your connection and try again.');
+        return;
+      }
+      if (result.type === WebBrowser.WebBrowserResultType.LOCKED) {
+        Alert.alert('Couldn’t open the deletion page', 'Check your connection and try again.');
+        return;
+      }
+      try {
+        await auth.signOut();
+      } catch (error) {
+        Alert.alert('Couldn’t sign out', (error as Error).message);
+        return;
+      }
+      showAccountDeletionNotice();
+    } finally {
+      setDeletingAccount(false);
+    }
+  };
+
+  const handleDeleteAccount = () => {
+    if (deletionLink.status !== 'ok') {
+      if (__DEV__) {
+        console.warn(
+          'EXPO_PUBLIC_ACCOUNT_DELETION_URL is not usable for account deletion:',
+          deletionLink.status,
+        );
+      }
+      Alert.alert(
+        'Account deletion isn’t set up',
+        'This store hasn’t configured its account deletion page yet.',
+      );
+      return;
+    }
+    const { url } = deletionLink;
+    Alert.alert(
+      'Delete your account?',
+      'Continue to the store’s website to request deletion of your customer account and associated personal data. The store may retain records it is legally required to keep, such as order and tax records. You’ll be signed out of this app on this device.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Continue', style: 'destructive', onPress: () => void deleteAccount(url) },
+      ],
+    );
+  };
+
   const name = [auth.customer?.firstName, auth.customer?.lastName].filter(Boolean).join(' ');
 
   return (
@@ -84,6 +149,15 @@ export default function AccountScreen() {
           { paddingTop: insets.top + Spacing.three, paddingBottom: insets.bottom + Spacing.six },
         ]}>
         <AppText variant="title">Account</AppText>
+
+        {!auth.isAuthenticated && showDeletionNotice ? (
+          <AppSurface variant="muted" style={styles.identity}>
+            <AppText variant="heading">Finish on the store’s website</AppText>
+            <AppText tone="textSecondary">
+              If you haven’t submitted your request, complete it on the store’s website. You’ve been signed out of this app on this device.
+            </AppText>
+          </AppSurface>
+        ) : null}
 
         {auth.isAuthenticated ? (
           <AppSurface variant="raised" style={styles.identity}>
@@ -164,6 +238,19 @@ export default function AccountScreen() {
                 onPress={() => void Linking.openURL(termsUrl)}
               />
             ) : null}
+          </AppSurface>
+        ) : null}
+
+        {auth.isAuthenticated ? (
+          <AppSurface variant="raised" style={styles.menu}>
+            <AccountMenuRow
+              label="Delete account"
+              detail={deletionLink.status === 'ok'
+                ? 'Request deletion from the store'
+                : 'Not set up for this store yet'}
+              disabled={deletingAccount}
+              onPress={handleDeleteAccount}
+            />
           </AppSurface>
         ) : null}
 
