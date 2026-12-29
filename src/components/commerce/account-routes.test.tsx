@@ -6,15 +6,22 @@ import AddressesScreen from '@/app/account/addresses';
 import OrderDetailScreen from '@/app/account/order/[id]';
 import OrdersScreen from '@/app/account/orders';
 import { OrderCard } from '@/components/ui';
+import { clearAccountDeletionNotice } from '@/lib/account-deletion-notice';
 
 let mockOrderId = encodeURIComponent('gid://shopify/Order/123');
 const mockSignOut = jest.fn();
 const mockSignIn = jest.fn();
+const mockOpenBrowser = jest.fn();
 let mockAuthenticated = false;
 let mockManagementUrl = 'https://accounts.example.com/addresses';
 let mockPrivacyPolicyUrl = '';
 let mockTermsUrl = '';
+let mockAccountDeletionUrl = '';
 
+jest.mock('expo-web-browser', () => ({
+  WebBrowserResultType: { CANCEL: 'cancel', DISMISS: 'dismiss', OPENED: 'opened', LOCKED: 'locked' },
+  openBrowserAsync: (...args: unknown[]) => mockOpenBrowser(...args),
+}));
 jest.mock('expo-linking', () => ({
   openURL: jest.fn(() => Promise.resolve(true)),
 }));
@@ -48,6 +55,7 @@ jest.mock('@/shopify/env', () => ({
   ShopifyEnv: {
     get customerAccountManagementUrl() { return mockManagementUrl; },
     get privacyPolicyUrl() { return mockPrivacyPolicyUrl; },
+    get accountDeletionUrl() { return mockAccountDeletionUrl; },
     get termsUrl() { return mockTermsUrl; },
     country: '',
     language: '',
@@ -88,8 +96,12 @@ beforeEach(() => {
   mockManagementUrl = 'https://accounts.example.com/addresses';
   mockPrivacyPolicyUrl = '';
   mockTermsUrl = '';
+  mockAccountDeletionUrl = '';
   mockSignOut.mockResolvedValue(undefined);
   mockSignIn.mockResolvedValue(undefined);
+  mockOpenBrowser.mockReset();
+  mockOpenBrowser.mockResolvedValue({ type: 'cancel' });
+  clearAccountDeletionNotice();
   delete process.env.EXPO_PUBLIC_SUPPORT_EMAIL;
 });
 
@@ -287,4 +299,180 @@ it('exposes an accessible shared order card with separate status badges', async 
   })).toBeOnTheScreen();
   expect(view.getByLabelText('Paid')).toBeOnTheScreen();
   expect(view.getByLabelText('Partially fulfilled')).toBeOnTheScreen();
+});
+
+describe('Delete account', () => {
+  const DELETION_URL = 'https://shop.merchant.test/pages/delete-account';
+  const NOTICE_HEADING = 'Finish on the store’s website';
+  const NOTICE_MESSAGE =
+    'If you haven’t submitted your request, complete it on the store’s website. You’ve been signed out of this app on this device.';
+  const CONFIRM_MESSAGE =
+    'Continue to the store’s website to request deletion of your customer account and associated personal data. The store may retain records it is legally required to keep, such as order and tax records. You’ll be signed out of this app on this device.';
+
+  const alertButtons = (alert: jest.SpyInstance, call = 0) =>
+    alert.mock.calls[call][2] as { text: string; style?: string; onPress?: () => void }[];
+  const pressContinue = async (alert: jest.SpyInstance) => {
+    await act(async () => {
+      alertButtons(alert).find((b) => b.text === 'Continue')?.onPress?.();
+    });
+  };
+  const signInWithValidUrl = () => {
+    mockAuthenticated = true;
+    mockAccountDeletionUrl = DELETION_URL;
+  };
+
+  it('is never shown when signed out', async () => {
+    const view = await render(<AccountScreen />);
+
+    expect(view.queryByRole('button', { name: 'Delete account' })).toBeNull();
+  });
+
+  it.each([
+    ['blank', '', 'Not set up for this store yet'],
+    ['valid', DELETION_URL, 'Request deletion from the store'],
+  ])('is shown when signed in with a %s URL', async (_case, url, detail) => {
+    mockAuthenticated = true;
+    mockAccountDeletionUrl = url;
+    const view = await render(<AccountScreen />);
+
+    expect(view.getByRole('button', { name: 'Delete account' })).toBeOnTheScreen();
+    expect(view.getByText(detail)).toBeOnTheScreen();
+  });
+
+  it('confirms with the exact copy and buttons before opening the browser', async () => {
+    signInWithValidUrl();
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(jest.fn());
+    const view = await render(<AccountScreen />);
+
+    await fireEvent.press(view.getByRole('button', { name: 'Delete account' }));
+
+    expect(alert).toHaveBeenCalledWith('Delete your account?', CONFIRM_MESSAGE, expect.any(Array));
+    expect(alertButtons(alert).map((button) => [button.text, button.style])).toEqual([
+      ['Cancel', 'cancel'],
+      ['Continue', 'destructive'],
+    ]);
+    expect(mockOpenBrowser).not.toHaveBeenCalled();
+    alert.mockRestore();
+  });
+
+  it.each([['ios', { type: 'cancel' }], ['android', { type: 'opened' }]])(
+    'opens the URL on %s, disables the row while pending, and signs out after it resolves',
+    async (_platform, browserResult) => {
+      signInWithValidUrl();
+      let resolveOpen!: (value: unknown) => void;
+      mockOpenBrowser.mockReturnValue(new Promise((resolve) => { resolveOpen = resolve; }));
+      let resolveSignOut!: () => void;
+      mockSignOut.mockReturnValue(new Promise<void>((resolve) => { resolveSignOut = resolve; }));
+      const alert = jest.spyOn(Alert, 'alert').mockImplementation(jest.fn());
+      const view = await render(<AccountScreen />);
+
+      await fireEvent.press(view.getByRole('button', { name: 'Delete account' }));
+      await pressContinue(alert);
+
+      expect(mockOpenBrowser).toHaveBeenCalledTimes(1);
+      expect(mockOpenBrowser).toHaveBeenCalledWith(DELETION_URL);
+      expect(view.getByRole('button', { name: 'Delete account' })).toBeDisabled();
+      expect(mockSignOut).not.toHaveBeenCalled();
+
+      await act(async () => { resolveOpen(browserResult); });
+      expect(mockSignOut).toHaveBeenCalledTimes(1);
+
+      await act(async () => { resolveSignOut(); });
+      expect(view.getByRole('button', { name: 'Delete account' })).toBeEnabled();
+      expect(alert).toHaveBeenCalledTimes(1);
+      alert.mockRestore();
+    },
+  );
+
+  it('shows the notice on a remounted signed-out screen and clears it after sign-in', async () => {
+    signInWithValidUrl();
+    mockOpenBrowser.mockResolvedValue({ type: 'dismiss' });
+    let resolveSignOut!: () => void;
+    mockSignOut.mockReturnValue(new Promise<void>((resolve) => { resolveSignOut = resolve; }));
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(jest.fn());
+    const first = await render(<AccountScreen />);
+
+    await fireEvent.press(first.getByRole('button', { name: 'Delete account' }));
+    await pressContinue(alert);
+    expect(mockSignOut).toHaveBeenCalledTimes(1);
+
+    await first.unmount();
+    mockAuthenticated = false;
+    const second = await render(<AccountScreen />);
+    expect(second.queryByText(NOTICE_HEADING)).toBeNull();
+
+    await act(async () => { resolveSignOut(); });
+    expect(await second.findByText(NOTICE_HEADING)).toBeOnTheScreen();
+    expect(second.getByText(NOTICE_MESSAGE)).toBeOnTheScreen();
+
+    mockAuthenticated = true;
+    await act(async () => { second.rerender(<AccountScreen />); });
+    mockAuthenticated = false;
+    await act(async () => { second.rerender(<AccountScreen />); });
+    expect(second.queryByText(NOTICE_HEADING)).toBeNull();
+    alert.mockRestore();
+  });
+
+  it.each([
+    ['blank', '', 'missing'],
+    ['placeholder', 'https://example.com/delete', 'placeholder'],
+  ])('shows the setup error for a %s URL without opening or signing out', async (_case, url, status) => {
+    mockAuthenticated = true;
+    mockAccountDeletionUrl = url;
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(jest.fn());
+    const warn = jest.spyOn(console, 'warn').mockImplementation(jest.fn());
+    const view = await render(<AccountScreen />);
+
+    await fireEvent.press(view.getByRole('button', { name: 'Delete account' }));
+
+    expect(alert).toHaveBeenCalledWith(
+      'Account deletion isn’t set up',
+      'This store hasn’t configured its account deletion page yet.',
+    );
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('EXPO_PUBLIC_ACCOUNT_DELETION_URL'),
+      expect.stringContaining(status),
+    );
+    expect(mockOpenBrowser).not.toHaveBeenCalled();
+    expect(mockSignOut).not.toHaveBeenCalled();
+    alert.mockRestore();
+    warn.mockRestore();
+  });
+
+  it.each([
+    ['rejects', (mock: jest.Mock) => mock.mockRejectedValue(new Error('boom'))],
+    ['resolves locked', (mock: jest.Mock) => mock.mockResolvedValue({ type: 'locked' })],
+  ])('shows the open failure, skips sign-out and re-enables the row when openBrowserAsync %s', async (_case, setup) => {
+    signInWithValidUrl();
+    setup(mockOpenBrowser);
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(jest.fn());
+    const view = await render(<AccountScreen />);
+
+    await fireEvent.press(view.getByRole('button', { name: 'Delete account' }));
+    await pressContinue(alert);
+
+    expect(alert).toHaveBeenLastCalledWith(
+      'Couldn’t open the deletion page',
+      'Check your connection and try again.',
+    );
+    expect(mockSignOut).not.toHaveBeenCalled();
+    expect(view.getByRole('button', { name: 'Delete account' })).toBeEnabled();
+    expect(view.queryByText(NOTICE_HEADING)).toBeNull();
+    alert.mockRestore();
+  });
+
+  it('shows Couldn’t sign out without a notice and re-enables the row', async () => {
+    signInWithValidUrl();
+    mockSignOut.mockRejectedValue(new Error('keychain unavailable'));
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(jest.fn());
+    const view = await render(<AccountScreen />);
+
+    await fireEvent.press(view.getByRole('button', { name: 'Delete account' }));
+    await pressContinue(alert);
+
+    expect(alert).toHaveBeenLastCalledWith('Couldn’t sign out', 'keychain unavailable');
+    expect(view.getByRole('button', { name: 'Delete account' })).toBeEnabled();
+    expect(view.queryByText(NOTICE_HEADING)).toBeNull();
+    alert.mockRestore();
+  });
 });

@@ -1,5 +1,8 @@
 'use strict';
 
+const fs = require('node:fs');
+const path = require('node:path');
+
 const {
   checkStoreDomain,
   checkStorefrontToken,
@@ -11,6 +14,7 @@ const {
   checkCustomerAccounts,
   checkHttpsUrl,
   checkPrivacyPolicyUrl,
+  checkAccountDeletionUrl,
   checkSupportEmail,
   checkUniversalLinkDomains,
   checkOneSignalMode,
@@ -215,6 +219,43 @@ describe('checkPrivacyPolicyUrl', () => {
   });
 });
 
+describe('checkAccountDeletionUrl', () => {
+  const valid = 'https://shop.merchant.test/pages/delete-account';
+
+  it.each([
+    ['blank', '', 'error', 'info'],
+    ['unparsable', 'not a url', 'error', 'warn'],
+    ['not https', 'http://shop.merchant.test/x', 'error', 'warn'],
+    ['placeholder', 'https://example.com/x', 'error', 'warn'],
+    ['valid', valid, 'ok', 'ok'],
+  ])('covers %s with and without customer accounts', (_case, value, withAccounts, withoutAccounts) => {
+    expect(levels(checkAccountDeletionUrl(value, true))).toEqual([withAccounts]);
+    expect(levels(checkAccountDeletionUrl(value, false))).toEqual([withoutAccounts]);
+  });
+
+  it('names the guideline and doc for a missing URL with accounts', () => {
+    const [result] = checkAccountDeletionUrl('', true);
+    expect(result.key).toBe('EXPO_PUBLIC_ACCOUNT_DELETION_URL');
+    expect(result.message).toContain('5.1.1(v)');
+    expect(result.message).toContain('docs/account-deletion.md');
+  });
+
+  it('treats http://example.com/x as not https, not as a placeholder', () => {
+    for (const accounts of [true, false]) {
+      const [result] = checkAccountDeletionUrl('http://example.com/x', accounts);
+      expect(result.level).toBe(accounts ? 'error' : 'warn');
+      expect(result.message).toMatch(/https/i);
+      expect(result.message).not.toMatch(/placeholder/i);
+    }
+  });
+
+  it('accepts the trimmed valid URL', () => {
+    const results = checkAccountDeletionUrl(` ${valid} `, true);
+    expect(levels(results)).toEqual(['ok']);
+    expect(results[0].message).toBe(valid);
+  });
+});
+
 describe('checkSupportEmail', () => {
   it('is informational when blank', () => {
     expect(levels(checkSupportEmail(''))).toEqual(['info']);
@@ -358,5 +399,57 @@ describe('buildReport', () => {
     )).toBe(true);
     expect(results.some((r) => r.key === 'EXPO_PUBLIC_TERMS_URL' && r.level === 'error')).toBe(false);
     expect(hasErrors).toBe(false);
+  });
+
+  describe('EXPO_PUBLIC_ACCOUNT_DELETION_URL', () => {
+    const key = 'EXPO_PUBLIC_ACCOUNT_DELETION_URL';
+    const base = {
+      EXPO_PUBLIC_SHOPIFY_STORE_DOMAIN: 'acme-outfitters.myshopify.com',
+      EXPO_PUBLIC_SHOPIFY_STOREFRONT_TOKEN: 'a'.repeat(32),
+      EXPO_PUBLIC_PRIVACY_POLICY_URL: 'https://example.com/privacy',
+    };
+    const withAccounts = {
+      ...base,
+      EXPO_PUBLIC_SHOPIFY_CUSTOMER_ACCOUNT_API_URL: 'https://shopify.com/authentication/12345',
+      EXPO_PUBLIC_SHOPIFY_CUSTOMER_ACCOUNT_CLIENT_ID: 'client-1',
+    };
+    const keyErrors = (results) => results.filter((r) => r.key === key && r.level === 'error');
+
+    it('errors with accounts for a missing or invalid URL', () => {
+      const missing = buildReport(withAccounts);
+      expect(missing.hasErrors).toBe(true);
+      expect(keyErrors(missing.results)).toHaveLength(1);
+      const invalid = buildReport({ ...withAccounts, [key]: 'http://example.com/delete' });
+      expect(invalid.hasErrors).toBe(true);
+      expect(keyErrors(invalid.results)).toHaveLength(1);
+    });
+
+    it('accepts the URL from the CI workflow fixture line', () => {
+      const ci = fs.readFileSync(path.join(__dirname, '..', '.github', 'workflows', 'ci.yml'), 'utf8');
+      const line = ci.split(/\r?\n/).map((l) => l.trim()).find((l) => l.startsWith(`${key}=`));
+      expect(line).toBeDefined();
+      const { hasErrors, results } = buildReport({ ...withAccounts, [key]: line.slice(key.length + 1) });
+      expect(keyErrors(results)).toHaveLength(0);
+      expect(hasErrors).toBe(false);
+    });
+
+    it('allows a blank URL without customer accounts', () => {
+      const { hasErrors, results } = buildReport(base);
+      expect(keyErrors(results)).toHaveLength(0);
+      expect(hasErrors).toBe(false);
+    });
+
+    it('reports no error for this key in a demo env', () => {
+      const { results } = buildReport({
+        EXPO_PUBLIC_SHOPIFY_STORE_DOMAIN: 'example-store.myshopify.com',
+        EXPO_PUBLIC_SHOPIFY_STOREFRONT_TOKEN: '',
+      });
+      expect(keyErrors(results)).toHaveLength(0);
+    });
+
+    it('has a blank key in .env.example', () => {
+      const example = fs.readFileSync(path.join(__dirname, '..', '.env.example'), 'utf8');
+      expect(example).toMatch(new RegExp(`^${key}=$`, 'm'));
+    });
   });
 });

@@ -74,6 +74,10 @@ App Store and Google Play. Most items link to a deeper doc — this page is the
       Checkout Sheet Kit module).
 - [ ] `eas build --profile preview --platform ios|android` — internal-distribution
       build close to a store build, for TestFlight/internal-track QA.
+- [ ] Required preflight when customer accounts are configured: `npm run check:env`
+      must exit 0 with the values used for the production build (including
+      `EXPO_PUBLIC_ACCOUNT_DELETION_URL`). The build and export commands do not run it
+      for you. See [account-deletion.md](./account-deletion.md).
 - [ ] `eas build --profile production --platform ios --auto-submit` (or without
       `--auto-submit`, then `eas submit` separately) — store build.
       `autoIncrement: true` bumps the build number automatically.
@@ -142,6 +146,11 @@ categories: the test fails until they are declared in `app.config.ts`.
       a store is configured and it is missing. An optional `EXPO_PUBLIC_TERMS_URL`
       adds a Terms of use link. See
       [store-privacy-answers.md](./store-privacy-answers.md) for what the app collects.
+- [ ] Account deletion — required when customer accounts are configured: set
+      `EXPO_PUBLIC_ACCOUNT_DELETION_URL` to the store's direct account-deletion page
+      (Apple App Review Guideline 5.1.1(v)) and complete the manual check of the real
+      page from a release-like build on iOS and Android. See
+      [account-deletion.md](./account-deletion.md).
 - [ ] Apple **App Privacy** ("nutrition label") and Google Play **Data safety** form.
       By default only your Shopify store receives cart, checkout and account data.
       Setting `EAS_PROJECT_ID` (sections 4 and 6) also sends an install id and

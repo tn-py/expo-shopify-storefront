@@ -1,4 +1,5 @@
 import {
+  accountDeletionLink,
   parseSupportEmail,
   safeCustomerAccountManagementUrl,
   safeHttpsUrl,
@@ -43,5 +44,36 @@ describe('account link configuration', () => {
     expect(safeHttpsUrl('not a url')).toBeNull();
     expect(safeHttpsUrl('')).toBeNull();
     expect(safeHttpsUrl(undefined)).toBeNull();
+  });
+});
+
+describe('accountDeletionLink', () => {
+  it.each([
+    ['blank', ''],
+    ['whitespace', '   '],
+    ['undefined', undefined],
+    ['null', null],
+  ])('is missing for %s', (_case, value) => {
+    expect(accountDeletionLink(value)).toEqual({ status: 'missing' });
+  });
+
+  it.each(['not a url', 'http://shop.test/x', 'http://example.com/x'])(
+    'rejects %s as invalid',
+    (value) => {
+      expect(accountDeletionLink(value)).toEqual({ status: 'invalid' });
+    },
+  );
+
+  it.each([
+    'https://example.com/x',
+    'https://www.example.org/x',
+    'https://your-store.myshopify.com/x',
+  ])('flags %s as a placeholder', (value) => {
+    expect(accountDeletionLink(value)).toEqual({ status: 'placeholder' });
+  });
+
+  it('accepts the valid URL with surrounding spaces, trimmed', () => {
+    expect(accountDeletionLink('  https://shop.merchant.test/pages/delete-account  '))
+      .toEqual({ status: 'ok', url: 'https://shop.merchant.test/pages/delete-account' });
   });
 });

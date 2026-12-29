@@ -61,3 +61,34 @@ export function safeCustomerAccountManagementUrl(
 export function safeExternalHttpUrl(value: string | null | undefined): string | null {
   return safeUrl(value, ['https:', 'http:']);
 }
+
+function isPlaceholderHost(hostname: string): boolean {
+  const host = hostname.toLowerCase();
+  return (
+    ['example.com', 'example.org', 'example.net'].some(
+      (root) => host === root || host.endsWith(`.${root}`),
+    )
+    || host.startsWith('your-store')
+    || host.startsWith('example-store')
+  );
+}
+
+export type AccountDeletionLink =
+  | { status: 'ok'; url: string }
+  | { status: 'missing' | 'invalid' | 'placeholder' };
+
+export function accountDeletionLink(
+  value: string | null | undefined,
+): AccountDeletionLink {
+  const trimmed = (value ?? '').trim();
+  if (!trimmed) return { status: 'missing' };
+  let url: URL;
+  try {
+    url = new URL(trimmed);
+  } catch {
+    return { status: 'invalid' };
+  }
+  if (url.protocol !== 'https:') return { status: 'invalid' };
+  if (isPlaceholderHost(url.hostname)) return { status: 'placeholder' };
+  return { status: 'ok', url: url.toString() };
+}

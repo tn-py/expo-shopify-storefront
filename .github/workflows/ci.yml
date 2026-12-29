@@ -84,6 +84,8 @@ jobs:
           EXPO_PUBLIC_ABOUT_URL=https://example.com/about
           EXPO_PUBLIC_SUPPORT_EMAIL=support@example.com
           EXPO_PUBLIC_PRIVACY_POLICY_URL=https://example.com/privacy
+          # CI fixture only: reserved .test host, never resolves. Not a default; do not copy.
+          EXPO_PUBLIC_ACCOUNT_DELETION_URL=https://ci-synthetic-shop.test/account/delete
           EXPO_PUBLIC_TERMS_URL=https://example.com/terms
           EXPO_PUBLIC_APP_UNIVERSAL_LINK_DOMAINS=shop.example.com
           EXPO_PUBLIC_ONESIGNAL_IOS_MODE=development

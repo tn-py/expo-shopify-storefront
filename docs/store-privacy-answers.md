@@ -141,7 +141,8 @@ Play's global questions:
 - Data encrypted in transit: **Yes** (the app only makes HTTPS requests),
   provided any custom `EXPO_PUBLIC_POSTHOG_HOST` is https.
 - Users can request that data be deleted: **TODO for the merchant.** The
-  template provides no deletion flow; describe your own process (Shopify
+  Account tab opens the merchant's [account deletion page](./account-deletion.md);
+  describe your own process (Shopify
   customer data, and each SDK vendor you configured).
 
 ## On device only (not collected)
