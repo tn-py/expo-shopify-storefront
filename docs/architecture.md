@@ -182,9 +182,13 @@ flow for a mobile public client:
   no refresh token, falls through to sign-out. Refresh is **single-flight**:
   Customer Account API refresh tokens rotate, so concurrent callers (cart
   buyer-identity sync, customer queries, the profile load) share one
-  in-flight refresh instead of each spending the same refresh token. Only a
-  failed refresh signs the shopper out, once, and a refresh that settles
-  after sign-out is discarded, so it can never restore the session.
+  in-flight refresh instead of each spending the same refresh token.
+  Only a refresh the token endpoint rejected with a terminal OAuth error
+  (such as `invalid_grant`) signs the shopper out, once; a transient failure
+  (network, 5xx, unknown code) keeps the stored session and returns the
+  still-valid access token or the retryable profile error, never deleting
+  tokens. A refresh that settles after sign-out is discarded, so it can never
+  restore the session.
 - **Sign-out tombstone** — `clearCustomerSession()` writes a
   `storefront.customer.signed-out` marker to `AsyncStorage` *before* deleting
   the secure-store tokens, so a crash between those two writes still resolves

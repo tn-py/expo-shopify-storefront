@@ -413,6 +413,37 @@ describe('CartProvider identity synchronization', () => {
     expect(mockStorefront.mock.calls.length).toBe(callsBeforeRepeat);
     expect(latestCartContext?.buyerIdentityReady).toBe(true);
   });
+
+  it('reports a profile error without re-keying the cart when an authenticated profile load fails', async () => {
+    mockAuthState = {
+      ...mockAuthState,
+      isAuthenticated: true,
+      customer: { id: 'customer-1', firstName: 'M', lastName: null, emailAddress: 'member@example.com' },
+      customerProfileStatus: 'ready',
+      getAccessToken: jest.fn(async () => 'token-1'),
+    };
+    mockStorefront.mockImplementation(async (operation: string) => {
+      if (operation === CART_QUERY) return { cart: makeCart(1, 1, null) };
+      if (operation === CART_BUYER_IDENTITY_UPDATE) {
+        return { cartBuyerIdentityUpdate: { cart: makeCart(1, 1, 'member@example.com'), userErrors: [], warnings: [] } };
+      }
+      throw new Error('unexpected operation');
+    });
+    const view = await render(<CartProvider><Probe /></CartProvider>);
+    await waitFor(() => expect(latestCartContext?.buyerIdentityReady).toBe(true));
+    expect(latestCartContext?.cart?.id).toBe('cart-1');
+
+    mockAuthState = {
+      ...mockAuthState,
+      customerProfileStatus: 'error',
+      customerProfileError: 'We couldn’t load your customer profile. Check your connection and try again.',
+    };
+    await view.rerender(<CartProvider><Probe /></CartProvider>);
+
+    await waitFor(() => expect(latestCartContext?.buyerIdentityErrorKind).toBe('profile'));
+    expect(latestCartContext?.cart?.id).toBe('cart-1');
+    expect(mockStorefront.mock.calls.filter(([operation]) => operation === CART_CREATE)).toHaveLength(0);
+  });
 });
 
 describe('CartProvider discount codes', () => {

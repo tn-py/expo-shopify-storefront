@@ -18,7 +18,7 @@ import {
 import { identify, resetAnalytics, track } from '@/lib/analytics';
 import { setMonitoringUser } from '@/lib/monitoring';
 import { identifyPushUser, resetPushUser } from '@/notifications/onesignal';
-import { clearCustomerQueries } from './customer-session';
+import { clearCustomerQueries, isTerminalRefreshError } from './customer-session';
 import { ShopifyEnv, isCustomerAccountConfigured } from './env';
 
 WebBrowser.maybeCompleteAuthSession();
@@ -26,6 +26,8 @@ WebBrowser.maybeCompleteAuthSession();
 const TOKEN_KEY = 'storefront.customer.tokens';
 const SIGNED_OUT_TOMBSTONE_KEY = 'storefront.customer.signed-out';
 const SCOPES = ['openid', 'email', 'customer-account-api:full'];
+const PROFILE_LOAD_ERROR =
+  'We couldn’t load your customer profile. Check your connection and try again.';
 
 interface StoredTokens {
   accessToken: string;
@@ -201,26 +203,49 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const refreshToken = current.refreshToken;
     let refresh: Promise<string | null> | null = null;
     refresh = (async (): Promise<string | null> => {
+      // Transient failure: keep the session. Return the current access token
+      // while it is still valid, otherwise surface the retryable profile error.
+      const keepSessionAfterFailure = (): string | null => {
+        const latest = tokensRef.current;
+        if (!latest) return null;
+        if (Date.now() < latest.expiresAt) return latest.accessToken;
+        profileRequestVersion.current += 1;
+        setCustomerProfileStatus('error');
+        setCustomerProfileError(PROFILE_LOAD_ERROR);
+        return null;
+      };
       try {
-        const r = await AuthSession.refreshAsync(
-          {
-            clientId: ShopifyEnv.customerAccountClientId,
-            refreshToken,
-          },
-          discovery,
-        );
+        let result: AuthSession.TokenResponse;
+        try {
+          result = await AuthSession.refreshAsync(
+            {
+              clientId: ShopifyEnv.customerAccountClientId,
+              refreshToken,
+            },
+            discovery,
+          );
+        } catch (error) {
+          if (sessionEpoch.current !== epoch) return null;
+          if (isTerminalRefreshError(error)) {
+            await clearCustomerSession();
+            return null;
+          }
+          return keepSessionAfterFailure();
+        }
         if (sessionEpoch.current !== epoch) return null;
-        const next = toStored(r);
+        if (!result.accessToken) return keepSessionAfterFailure();
+        const next = toStored(result);
         next.refreshToken = next.refreshToken ?? refreshToken;
-        await saveTokens(next);
+        try {
+          await saveTokens(next);
+        } catch {
+          // The old refresh token is already spent, so keep the new session in
+          // memory instead of signing the shopper out. Never log token material.
+        }
         if (sessionEpoch.current !== epoch) return null;
         tokensRef.current = next;
         setTokens(next);
         return next.accessToken;
-      } catch {
-        if (sessionEpoch.current !== epoch) return null;
-        await clearCustomerSession();
-        return null;
       } finally {
         if (refreshInFlight.current === refresh) refreshInFlight.current = null;
       }
@@ -269,9 +294,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (requestVersion === profileRequestVersion.current) {
         setCustomer(null);
         setCustomerProfileStatus('error');
-        setCustomerProfileError(
-          'We couldn’t load your customer profile. Check your connection and try again.',
-        );
+        setCustomerProfileError(PROFILE_LOAD_ERROR);
       }
       throw error;
     }
@@ -280,7 +303,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const retryCustomerProfile = useCallback(async (): Promise<void> => {
     const token = await getAccessToken();
     if (!token) {
-      throw new Error('Sign in before loading a customer profile.');
+      throw new Error(
+        tokensRef.current ? PROFILE_LOAD_ERROR : 'Sign in before loading a customer profile.',
+      );
     }
     profileAccessToken.current = token;
     await loadCustomerProfile(token);

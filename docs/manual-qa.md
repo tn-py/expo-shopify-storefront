@@ -124,8 +124,13 @@ in light, dark, and system appearance on each platform.
 
 - [ ] With customer accounts unconfigured, Account explains setup and shows no
       broken Orders/Addresses controls.
-- [ ] Canceling Shopify sign-in returns safely; a network/token/profile failure
-      shows the existing retry action and does not claim the shopper is signed out.
+- [ ] Canceling Shopify sign-in returns safely.
+- [ ] A network or 5xx failure during a token refresh or profile load shows the
+      existing retry action, keeps the shopper signed in, and leaves them on the
+      same route.
+- [ ] Signed in with an expired access token, turn on airplane mode and open
+      Orders: a retryable error is shown with no redirect to Account. Turn
+      airplane mode off and press Retry: orders load without signing in again.
 - [ ] Opening `/account/orders`, `/account/addresses`, and a valid order deep link
       while signed out shows the sign-in gate and issues no Customer Account API
       request (confirm with a proxy or debug network log).
@@ -135,8 +140,8 @@ in light, dark, and system appearance on each platform.
       away from protected content, and leaves the public catalog/cart usable.
 - [ ] After signing out A and signing in B, no A name, order, address, image,
       placeholder, pagination page, error, or stale deep-link detail appears.
-- [ ] An expired refresh token removes protected data and returns to Account just
-      like explicit sign-out.
+- [ ] An expired or revoked refresh token removes protected data and returns to
+      Account just like explicit sign-out.
 - [ ] **Sign-out clears cart identity:** add an item while signed in as customer
       A, sign out, then inspect the cart (e.g. via a Storefront API cart query
       or the Shopify admin) — it must be a **new guest cart** with A's line
