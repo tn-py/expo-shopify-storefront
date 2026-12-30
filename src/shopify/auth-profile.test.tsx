@@ -523,7 +523,7 @@ describe('single-flight token refresh', () => {
     });
 
     await act(async () => {
-      refresh.reject(new Error('invalid_grant'));
+      refresh.reject(Object.assign(new Error('invalid_grant'), { code: 'invalid_grant' }));
       await expect(first).resolves.toBeNull();
       await expect(second).resolves.toBeNull();
     });
@@ -631,5 +631,183 @@ describe('single-flight token refresh', () => {
     expect(mockRouter.replace).toHaveBeenCalledTimes(1);
     expect(mockRouter.replace).toHaveBeenCalledWith('/account');
     now.mockRestore();
+  });
+
+  const PROFILE_ERROR = 'We couldn’t load your customer profile. Check your connection and try again.';
+  const networkError = () => new TypeError('Network request failed');
+  const refreshed = (accessToken: string, refreshToken: string) =>
+    ({ accessToken, refreshToken, expiresIn: 3600 }) as AuthSession.TokenResponse;
+
+  async function getToken(): Promise<string | null> {
+    let token: string | null = null;
+    await act(async () => { token = await latestAuth!.getAccessToken(); });
+    return token;
+  }
+
+  async function renderWithValidSession() {
+    const initialNow = Date.now();
+    const now = jest.spyOn(Date, 'now').mockReturnValue(initialNow);
+    mockSecureStore.getItemAsync.mockResolvedValue(JSON.stringify({
+      accessToken: 'access-1', refreshToken: 'refresh-1', idToken: null, expiresAt: initialNow + 120_000,
+    }));
+    mockFetch.mockResolvedValue(profileResponse);
+    await renderAuth();
+    await waitFor(() => expect(latestAuth?.customerProfileStatus).toBe('ready'));
+    return { expire: (offsetMs: number) => now.mockReturnValue(initialNow + offsetMs) };
+  }
+
+  function expectSessionKept() {
+    expect(mockSecureStore.deleteItemAsync).not.toHaveBeenCalled();
+    expect(mockRouter.replace).not.toHaveBeenCalled();
+    expect(latestAuth?.isAuthenticated).toBe(true);
+  }
+
+  async function failExpiredRefreshOffline() {
+    const session = await renderWithValidSession();
+    session.expire(180_000);
+    mockAuthSession.refreshAsync.mockRejectedValueOnce(networkError());
+    expect(await getToken()).toBeNull();
+    expect(latestAuth?.customerProfileStatus).toBe('error');
+    expect(latestAuth?.customerProfileError).toBe(PROFILE_ERROR);
+  }
+
+  it('keeps the existing access token when a refresh fails while that token is still valid', async () => {
+    const session = await renderWithValidSession();
+    session.expire(120_000 - 30_000);
+    mockAuthSession.refreshAsync.mockRejectedValue(networkError());
+
+    expect(await getToken()).toBe('access-1');
+    expect(mockAuthSession.refreshAsync).toHaveBeenCalledTimes(1);
+    expect(latestAuth?.customerProfileStatus).toBe('ready');
+    expectSessionKept();
+  });
+
+  it('keeps tokens, customer, cache and route with a retryable error when an expired token cannot refresh offline', async () => {
+    const session = await renderWithValidSession();
+    queryClient.setQueryData(customerQueryKey('gid://shopify/Customer/1', 'orders'), ['private-order']);
+    session.expire(180_000);
+    mockAuthSession.refreshAsync.mockRejectedValue(networkError());
+
+    expect(await getToken()).toBeNull();
+    expect(latestAuth?.customerProfileStatus).toBe('error');
+    expect(latestAuth?.customerProfileError).toBe(PROFILE_ERROR);
+    expect(latestAuth?.customerSessionKey).toBe('gid://shopify/Customer/1');
+    expect(queryClient.getQueryData(customerQueryKey('gid://shopify/Customer/1', 'orders')))
+      .toEqual(['private-order']);
+    expect(mockAuthSession.refreshAsync).toHaveBeenCalledTimes(1);
+    expect(mockAuthSession.refreshAsync).toHaveBeenCalledWith(
+      expect.objectContaining({ refreshToken: 'refresh-1' }), expect.any(Object));
+    expectSessionKept();
+  });
+
+  it('retries once with the original refresh token and recovers the profile after an offline failure', async () => {
+    await failExpiredRefreshOffline();
+
+    mockAuthSession.refreshAsync.mockRejectedValueOnce(networkError());
+    await act(async () => {
+      await expect(latestAuth!.retryCustomerProfile()).rejects.toThrow(PROFILE_ERROR);
+    });
+    expect(mockAuthSession.refreshAsync).toHaveBeenCalledTimes(2);
+
+    mockAuthSession.refreshAsync.mockResolvedValueOnce(refreshed('access-2', 'refresh-2'));
+    mockFetch.mockResolvedValueOnce(profileResponse);
+    await act(async () => { await latestAuth!.retryCustomerProfile(); });
+
+    expect(mockAuthSession.refreshAsync).toHaveBeenCalledTimes(3);
+    expect(mockAuthSession.refreshAsync).toHaveBeenNthCalledWith(
+      3, expect.objectContaining({ refreshToken: 'refresh-1' }), expect.any(Object));
+    await waitFor(() => expect(latestAuth?.customerProfileStatus).toBe('ready'));
+    expect(mockFetch).toHaveBeenLastCalledWith(expect.any(String),
+      expect.objectContaining({ headers: expect.objectContaining({ Authorization: 'access-2' }) }));
+  });
+
+  it('recovers the profile when a later getAccessToken call refreshes successfully', async () => {
+    await failExpiredRefreshOffline();
+
+    mockAuthSession.refreshAsync.mockResolvedValueOnce(refreshed('access-2', 'refresh-2'));
+    expect(await getToken()).toBe('access-2');
+
+    await waitFor(() => expect(latestAuth?.customerProfileStatus).toBe('ready'));
+    expect(mockFetch).toHaveBeenLastCalledWith(expect.any(String),
+      expect.objectContaining({ headers: expect.objectContaining({ Authorization: 'access-2' }) }));
+  });
+
+  it('surfaces the retryable profile error on a cold start when the stored token has expired offline', async () => {
+    const initialNow = Date.now();
+    jest.spyOn(Date, 'now').mockReturnValue(initialNow);
+    mockSecureStore.getItemAsync.mockResolvedValue(JSON.stringify({
+      accessToken: 'access-1', refreshToken: 'refresh-1', idToken: null, expiresAt: initialNow - 1,
+    }));
+    mockAuthSession.refreshAsync.mockRejectedValue(networkError());
+    mockFetch.mockResolvedValue(profileResponse);
+
+    await renderAuth();
+
+    await waitFor(() => expect(latestAuth?.customerProfileStatus).toBe('error'));
+    expect(latestAuth?.customerProfileError).toBe(PROFILE_ERROR);
+    expect(mockAuthSession.refreshAsync).toHaveBeenCalledTimes(1);
+    expect(mockFetch).not.toHaveBeenCalled();
+    expectSessionKept();
+  });
+
+  it('treats a resolved response without an access token as transient and does not save it', async () => {
+    const session = await renderWithValidSession();
+    session.expire(180_000);
+    mockAuthSession.refreshAsync.mockResolvedValueOnce({
+      refreshToken: 'refresh-2',
+    } as AuthSession.TokenResponse);
+
+    expect(await getToken()).toBeNull();
+    expect(latestAuth?.customerProfileStatus).toBe('error');
+    expect(latestAuth?.customerProfileError).toBe(PROFILE_ERROR);
+    expect(mockSecureStore.setItemAsync).not.toHaveBeenCalled();
+    expectSessionKept();
+  });
+
+  it('keeps the refreshed tokens in memory when persisting them fails', async () => {
+    const session = await renderWithValidSession();
+    session.expire(180_000);
+    mockAuthSession.refreshAsync.mockResolvedValueOnce(refreshed('access-2', 'refresh-2'));
+    mockSecureStore.setItemAsync.mockRejectedValueOnce(new Error('storage unavailable'));
+
+    expect(await getToken()).toBe('access-2');
+    expect(mockSecureStore.setItemAsync).toHaveBeenCalledTimes(1);
+    expectSessionKept();
+  });
+
+  it('does not sign out or restore the session when a refresh fails after sign-out', async () => {
+    const session = await renderWithValidSession();
+    session.expire(180_000);
+    const refresh = deferred<AuthSession.TokenResponse>();
+    mockAuthSession.refreshAsync.mockReturnValue(refresh.promise);
+
+    let pending!: Promise<string | null>;
+    await act(async () => { pending = latestAuth!.getAccessToken(); });
+    await act(async () => { await latestAuth!.signOut(); });
+    await act(async () => {
+      refresh.reject(networkError());
+      await expect(pending).resolves.toBeNull();
+    });
+
+    expect(mockRouter.replace).toHaveBeenCalledTimes(1);
+    expect(mockRouter.replace).toHaveBeenCalledWith('/account');
+    expect(latestAuth?.customerProfileStatus).toBe('idle');
+    expect(latestAuth?.isAuthenticated).toBe(false);
+  });
+
+  it('clears the session when the token endpoint rejects with invalid_grant', async () => {
+    const session = await renderWithValidSession();
+    queryClient.setQueryData(customerQueryKey('gid://shopify/Customer/1', 'orders'), ['private-order']);
+    session.expire(180_000);
+    mockAuthSession.refreshAsync.mockRejectedValueOnce(
+      Object.assign(new Error('invalid_grant'), { code: 'invalid_grant' }),
+    );
+
+    expect(await getToken()).toBeNull();
+    expect(mockSecureStore.deleteItemAsync).toHaveBeenCalledTimes(1);
+    expect(queryClient.getQueriesData({ queryKey: ['customer'] })).toEqual([]);
+    expect(mockRouter.replace).toHaveBeenCalledTimes(1);
+    expect(mockRouter.replace).toHaveBeenCalledWith('/account');
+    await waitFor(() => expect(latestAuth?.isAuthenticated).toBe(false));
   });
 });

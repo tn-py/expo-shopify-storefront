@@ -52,6 +52,27 @@ addresses, the same as on shopify.com:
   fallback is tracked once as the `checkout_identity_fallback` analytics
   event and does not retry in a loop for the same token.
 
+## When a token refresh fails
+
+When a refresh fails, `isTerminalRefreshError` (`src/shopify/customer-session.ts`)
+classifies it by its OAuth `code` (the token endpoint's HTTP status is not
+exposed by `expo-auth-session`):
+
+- **Terminal** (`invalid_grant`, `invalid_token`, `invalid_request`,
+  `invalid_client`, `unauthorized_client`, `unsupported_grant_type`,
+  `invalid_scope`) — the server rejected the session: the shopper is signed
+  out as before (tokens deleted, protected queries cleared, back to Account).
+- **Anything else** (network error, timeout, 5xx, a non-JSON body, an unknown
+  code) — the stored session is kept and nothing is deleted. The current access
+  token is returned while it is still valid; otherwise the profile status
+  becomes the existing retryable profile error and `null` is returned, so the
+  Account tab, auth gate, and cart show their Retry action.
+
+There is no automatic retry loop: the next `getAccessToken()` call makes one
+new attempt with the same stored refresh token. If the server rotated the
+refresh token but the reply was lost, that attempt gets `invalid_grant` and
+signs the shopper out.
+
 ## Sign-out privacy
 
 Signing out must not leave a shared device's cart carrying the previous
@@ -70,7 +91,7 @@ a `200 OK` rather than a redirect) — with a 5-second timeout. It's
 fire-and-forget: local sign-out (clearing tokens, the customer profile, and
 every cached customer query) always completes immediately regardless of
 whether that call succeeds, fails, or hangs. It's skipped entirely when no id
-token was stored (e.g. the automatic cleanup after a failed silent refresh).
+token was stored (e.g. a refresh the server rejected).
 
 Analytics identify the customer by their stable Shopify **customer GID**
 (`identify(customer.id, { email })` in `src/shopify/auth.tsx`), never by
