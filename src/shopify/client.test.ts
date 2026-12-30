@@ -1,4 +1,6 @@
 let mockIsDemoStore = false;
+let mockIsStorefrontUsable = true;
+let mockStoreDomain = 'a-real-store.myshopify.com';
 
 const mockCreateStorefrontApiClient = jest.fn((..._args: unknown[]) => ({
   request: jest.fn().mockResolvedValue({ data: { shop: { name: 'Real Store' } } }),
@@ -12,8 +14,13 @@ jest.mock('./env', () => ({
   get isDemoStore() {
     return mockIsDemoStore;
   },
+  get isStorefrontUsable() {
+    return mockIsStorefrontUsable;
+  },
   ShopifyEnv: {
-    storeDomain: 'a-real-store.myshopify.com',
+    get storeDomain() {
+      return mockStoreDomain;
+    },
     apiVersion: '2026-07',
     storefrontToken: 'token-value',
   },
@@ -80,6 +87,33 @@ describe('stripInContextDirective', () => {
       'query Product($country: CountryCode, $language: LanguageCode, $handle: String!) @inContext(country: $country, language: $language) { product(handle: $handle) { id } }';
     const stripped = stripInContextDirective(operation);
     expect(stripped).toMatch(/query Product\(\$handle: String!\)/);
+  });
+});
+
+describe('storefront() — storefront not usable', () => {
+  const realFetch = globalThis.fetch;
+
+  beforeEach(() => {
+    mockIsDemoStore = false;
+    mockIsStorefrontUsable = false;
+    mockStoreDomain = 'example-store.myshopify.com';
+    mockCreateStorefrontApiClient.mockClear();
+    globalThis.fetch = jest.fn();
+  });
+
+  afterEach(() => {
+    globalThis.fetch = realFetch;
+    mockIsStorefrontUsable = true;
+    mockStoreDomain = 'a-real-store.myshopify.com';
+  });
+
+  it('rejects with the R2 message, no fetch and no client construction', async () => {
+    const { storefront, StorefrontError } = loadClient();
+    await expect(storefront('query Shop { shop { name } }')).rejects.toThrow(
+      new StorefrontError('This app isn’t connected to a store yet.'),
+    );
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+    expect(mockCreateStorefrontApiClient).not.toHaveBeenCalled();
   });
 });
 

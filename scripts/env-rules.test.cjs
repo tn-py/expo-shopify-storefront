@@ -1,9 +1,14 @@
 'use strict';
 
+const { readFileSync } = require('node:fs');
+const path = require('node:path');
+
 const {
   checkStoreDomain,
   checkStorefrontToken,
   checkApiVersion,
+  checkDemoMode,
+  checkProductionProfile,
   checkBundleId,
   checkScheme,
   checkHexColor,
@@ -287,7 +292,74 @@ describe('checkUnknownKeys', () => {
   });
 });
 
+describe('checkDemoMode', () => {
+  it.each([undefined, '', '   ', 'off', ' OFF '])('is ok for %p in both modes', (value) => {
+    expect(levels(checkDemoMode(value, true))).toEqual(['ok']);
+    expect(levels(checkDemoMode(value, false))).toEqual(['ok']);
+  });
+
+  it('on → info without production, error with production', () => {
+    expect(levels(checkDemoMode('on', false))).toEqual(['info']);
+    expect(levels(checkDemoMode(' ON ', true))).toEqual(['error']);
+    const [result] = checkDemoMode('on', true);
+    expect(result.key).toBe('EXPO_PUBLIC_DEMO_MODE');
+    expect(result.message).toMatch(/off/);
+  });
+
+  it.each(['true', '1', 'yes', 'other'])('warn for %p in both modes', (value) => {
+    expect(levels(checkDemoMode(value, true))).toEqual(['warn']);
+    expect(levels(checkDemoMode(value, false))).toEqual(['warn']);
+    expect(checkDemoMode(value, false)[0].message).toContain('on');
+  });
+});
+
+describe('checkProductionProfile', () => {
+  const key = 'eas.json (production profile)';
+
+  it('is info for an absent eas.json or no build.production', () => {
+    for (const config of [undefined, {}, { build: {} }]) {
+      const [result] = checkProductionProfile(config);
+      expect(result.level).toBe('info');
+      expect(result.key).toBe(key);
+    }
+  });
+
+  it('is warn when eas.json is present but not parsable (null)', () => {
+    const [result] = checkProductionProfile(null);
+    expect(result.level).toBe('warn');
+    expect(result.key).toBe(key);
+  });
+
+  it.each([
+    [{ build: { production: { env: { EXPO_PUBLIC_DEMO_MODE: 'off' } } } }, 'ok'],
+    [{ build: { production: { env: { EXPO_PUBLIC_DEMO_MODE: ' OFF ' } } } }, 'ok'],
+    [{ build: { production: { env: { EXPO_PUBLIC_DEMO_MODE: 'on' } } } }, 'error'],
+    [{ build: { production: { env: { EXPO_PUBLIC_DEMO_MODE: 'true' } } } }, 'warn'],
+    [{ build: { production: { env: {} } } }, 'warn'],
+    [{ build: { production: {} } }, 'warn'],
+  ])('%j → %s', (config, level) => {
+    const [result] = checkProductionProfile(config);
+    expect(result.level).toBe(level);
+    expect(result.key).toBe(key);
+    if (level === 'warn') expect(result.message).toMatch(/off/);
+  });
+});
+
 describe('buildReport', () => {
+  const validEnv = {
+    EXPO_PUBLIC_SHOPIFY_STORE_DOMAIN: 'acme-outfitters.myshopify.com',
+    EXPO_PUBLIC_SHOPIFY_STOREFRONT_TOKEN: 'a'.repeat(32),
+    EXPO_PUBLIC_SHOPIFY_API_VERSION: '2026-07',
+    EXPO_PUBLIC_APP_BUNDLE_ID: 'com.acme.outfitters',
+    EXPO_PUBLIC_APP_SCHEME: 'acmeoutfitters',
+    EXPO_PUBLIC_BRAND_PRIMARY: '#0a7ea4',
+    EXPO_PUBLIC_BRAND_ON_PRIMARY: '#ffffff',
+    EXPO_PUBLIC_BRAND_SALE: '#d1453b',
+    EXPO_PUBLIC_APP_BACKGROUND: '#ffffff',
+    EXPO_PUBLIC_APP_COLOR_SCHEME: 'system',
+    EXPO_PUBLIC_PRIVACY_POLICY_URL: 'https://example.com/privacy',
+  };
+
   it('has errors and a non-empty result set for a blank/placeholder env', () => {
     const { results, hasErrors } = buildReport({
       EXPO_PUBLIC_SHOPIFY_STORE_DOMAIN: 'example-store.myshopify.com',
@@ -298,20 +370,34 @@ describe('buildReport', () => {
   });
 
   it('has no errors for a fully valid env', () => {
-    const { hasErrors } = buildReport({
-      EXPO_PUBLIC_SHOPIFY_STORE_DOMAIN: 'acme-outfitters.myshopify.com',
-      EXPO_PUBLIC_SHOPIFY_STOREFRONT_TOKEN: 'a'.repeat(32),
-      EXPO_PUBLIC_SHOPIFY_API_VERSION: '2026-07',
-      EXPO_PUBLIC_APP_BUNDLE_ID: 'com.acme.outfitters',
-      EXPO_PUBLIC_APP_SCHEME: 'acmeoutfitters',
-      EXPO_PUBLIC_BRAND_PRIMARY: '#0a7ea4',
-      EXPO_PUBLIC_BRAND_ON_PRIMARY: '#ffffff',
-      EXPO_PUBLIC_BRAND_SALE: '#d1453b',
-      EXPO_PUBLIC_APP_BACKGROUND: '#ffffff',
-      EXPO_PUBLIC_APP_COLOR_SCHEME: 'system',
-      EXPO_PUBLIC_PRIVACY_POLICY_URL: 'https://example.com/privacy',
-    });
+    const { hasErrors } = buildReport(validEnv);
     expect(hasErrors).toBe(false);
+  });
+
+  it('errors on DEMO_MODE=on only in production', () => {
+    const env = { ...validEnv, EXPO_PUBLIC_DEMO_MODE: 'on' };
+    expect(buildReport(env, new Date(), { production: true }).hasErrors).toBe(true);
+    expect(buildReport(env, new Date(), { production: false }).hasErrors).toBe(false);
+  });
+
+  it('errors when the eas.json production profile has demo on, even without production', () => {
+    const { hasErrors } = buildReport(validEnv, new Date(), {
+      easConfig: { build: { production: { env: { EXPO_PUBLIC_DEMO_MODE: 'on' } } } },
+    });
+    expect(hasErrors).toBe(true);
+  });
+
+  it("reports ok for the repository's real eas.json production profile", () => {
+    const easConfig = JSON.parse(readFileSync(path.join(__dirname, '..', 'eas.json'), 'utf8'));
+    const { results, storeConfigured } = buildReport(validEnv, new Date(), { easConfig });
+    const profile = results.find((r) => r.key === 'eas.json (production profile)');
+    expect(profile.level).toBe('ok');
+    expect(storeConfigured).toBe(true);
+  });
+
+  it('.env.example pins EXPO_PUBLIC_DEMO_MODE=off', () => {
+    const example = readFileSync(path.join(__dirname, '..', '.env.example'), 'utf8');
+    expect(example.split(/\r?\n/)).toContain('EXPO_PUBLIC_DEMO_MODE=off');
   });
 
   it('warnings alone do not set hasErrors', () => {

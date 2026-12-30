@@ -66,7 +66,9 @@ entry point every hook and the cart use. It branches on `isDemoStore`
 
 Both paths return the same `{ data, errors }` shape; `storefront()` throws
 only when there's no data at all (partial data with field-level errors is
-returned, with a `console.warn`).
+returned, with a `console.warn`). If the storefront isn't usable at all (no store
+configured and demo mode off), it throws a `StorefrontError` before any fetch or
+client construction.
 
 **React Query hooks → screens**: `src/shopify/hooks.ts` defines one hook per
 screen's data need (`useShop`, `useCollections`, `useCollection`, `useProduct`,

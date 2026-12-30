@@ -329,6 +329,50 @@ function checkSentryDsn(value) {
   return [ok(key, 'set')];
 }
 
+/**
+ * `EXPO_PUBLIC_DEMO_MODE` — only the exact value `on` (trimmed, case-folded)
+ * enables demo mode; blank/`off` is ok, anything else is treated as off.
+ */
+function checkDemoMode(value, production) {
+  const key = 'EXPO_PUBLIC_DEMO_MODE';
+  const normalized = (value ?? '').trim().toLowerCase();
+  if (isBlank(normalized) || normalized === 'off') {
+    return [ok(key, 'off')];
+  }
+  if (normalized === 'on') {
+    if (production) {
+      return [error(key, 'Demo mode is on in a production build — set EXPO_PUBLIC_DEMO_MODE=off.')];
+    }
+    return [info(key, 'on — the app browses the mock.shop demo catalogue when no store is configured.')];
+  }
+  return [warn(key, `"${value}" isn't "on" — only "on" enables demo mode, so this counts as off.`)];
+}
+
+/**
+ * `eas.json` production build profile — must pin `EXPO_PUBLIC_DEMO_MODE=off`.
+ * Pass `undefined` when there is no `eas.json`, `null` when it isn't parsable.
+ */
+function checkProductionProfile(easConfig) {
+  const key = 'eas.json (production profile)';
+  if (easConfig === undefined) return [info(key, 'no eas.json — skipped')];
+  if (easConfig === null) {
+    return [warn(key, 'eas.json could not be parsed as JSON — check the production profile manually.')];
+  }
+  const profile = easConfig?.build?.production;
+  if (profile === undefined) return [info(key, 'no build.production profile')];
+  const value = (profile?.env?.EXPO_PUBLIC_DEMO_MODE ?? '').trim().toLowerCase();
+  if (value === 'off') return [ok(key, 'EXPO_PUBLIC_DEMO_MODE=off')];
+  if (value === 'on') {
+    return [error(key, 'The production build profile sets EXPO_PUBLIC_DEMO_MODE=on — set it to off.')];
+  }
+  return [
+    warn(
+      key,
+      'The production build profile does not set EXPO_PUBLIC_DEMO_MODE=off — set off so an EAS dashboard value cannot turn demo mode on.',
+    ),
+  ];
+}
+
 /** Flags `EXPO_PUBLIC_*` keys present in the environment but not part of this template. */
 function checkUnknownKeys(envKeys, knownKeys = KNOWN_ENV_KEYS) {
   const known = new Set(knownKeys);
@@ -340,7 +384,7 @@ function checkUnknownKeys(envKeys, knownKeys = KNOWN_ENV_KEYS) {
  * Builds the full report for a plain object of env values (e.g. `process.env`
  * after Node's `--env-file-if-exists` has loaded `.env`). Pure — no I/O.
  */
-function buildReport(env, now = new Date()) {
+function buildReport(env, now = new Date(), { production = false, easConfig } = {}) {
   const domain = (env.EXPO_PUBLIC_SHOPIFY_STORE_DOMAIN ?? '').trim();
   const token = (env.EXPO_PUBLIC_SHOPIFY_STOREFRONT_TOKEN ?? '').trim();
   const storeConfigured = domain.length > 0
@@ -350,6 +394,8 @@ function buildReport(env, now = new Date()) {
     ...checkStoreDomain(env.EXPO_PUBLIC_SHOPIFY_STORE_DOMAIN),
     ...checkStorefrontToken(env.EXPO_PUBLIC_SHOPIFY_STOREFRONT_TOKEN),
     ...checkApiVersion(env.EXPO_PUBLIC_SHOPIFY_API_VERSION, now),
+    ...checkDemoMode(env.EXPO_PUBLIC_DEMO_MODE, production),
+    ...checkProductionProfile(easConfig),
     ...checkBundleId(env.EXPO_PUBLIC_APP_BUNDLE_ID),
     ...checkScheme(env.EXPO_PUBLIC_APP_SCHEME),
     ...checkHexColor('EXPO_PUBLIC_BRAND_PRIMARY', env.EXPO_PUBLIC_BRAND_PRIMARY),
@@ -373,7 +419,7 @@ function buildReport(env, now = new Date()) {
   ];
 
   const hasErrors = results.some((r) => r.level === 'error');
-  return { results, hasErrors };
+  return { results, hasErrors, storeConfigured };
 }
 
 module.exports = {
@@ -381,6 +427,8 @@ module.exports = {
   checkStoreDomain,
   checkStorefrontToken,
   checkApiVersion,
+  checkDemoMode,
+  checkProductionProfile,
   checkBundleId,
   checkScheme,
   checkHexColor,

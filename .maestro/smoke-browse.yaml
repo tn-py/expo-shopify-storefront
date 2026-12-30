@@ -1,6 +1,6 @@
 # Smoke test: launch → browse a collection → open a product → add to cart →
 # checkout button is present. Runs against demo mode (Shopify's mock.shop
-# sample catalog) by default — no store configuration needed.
+# sample catalog) — set EXPO_PUBLIC_DEMO_MODE=on in .env.
 #
 # Usage: maestro test -e APP_ID=<your bundle id> .maestro/smoke-browse.yaml
 # See docs/e2e.md.

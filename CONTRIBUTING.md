@@ -30,7 +30,7 @@ that way are very welcome.
 
 ```sh
 npm install
-cp .env.example .env      # fill in a test store (see docs/shopify-setup.md), or leave it — demo mode works with no store
+cp .env.example .env      # fill in a test store (see docs/shopify-setup.md); demo mode is opt-in: set EXPO_PUBLIC_DEMO_MODE=on
 eas build --profile development --platform android   # one-time dev client
 npm start
 ```

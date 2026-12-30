@@ -57,6 +57,11 @@ followed by the work to close the gaps it found.
 
 ### Changed
 
+- **Demo mode is now opt-in** — it only activates when `EXPO_PUBLIC_DEMO_MODE=on`
+  (trimmed, case-insensitive); unset or any other value shows the setup wall when
+  no store is configured. `eas.json` pins `off` in the `production` profile,
+  `check:env` flags demo mode on in production, and existing clones that relied on
+  the old default must set `EXPO_PUBLIC_DEMO_MODE=on` in `.env`.
 - **Sign-out privacy** — signing out now rebuilds a fresh **guest** cart with
   the same line items (instead of leaving the previous customer's identity on
   a shared device's cart), and makes a best-effort call to end the Shopify

@@ -4,8 +4,9 @@ Drop PNG/GIF captures here and reference them from the root `README.md`'s
 [Screenshots](../../README.md#screenshots) section (the section is currently
 an HTML comment — uncomment it and fill in the paths once these exist).
 
-Capture against **demo mode** (`npm start` with an unfilled `.env`) so the
-shots are reproducible by anyone and never leak a real store's catalog. Prefer
+Capture against **demo mode** (`EXPO_PUBLIC_DEMO_MODE=on` in `.env`, no store
+configured — see [demo-mode.md](../demo-mode.md)) so the shots are reproducible
+by anyone and never leak a real store's catalog. Prefer
 a phone-sized device/simulator frame, light appearance unless noted, and
 crop/scale to a consistent width (~1170px is a good default for a Retina
 phone shot).
