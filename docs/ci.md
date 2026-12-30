@@ -9,8 +9,8 @@ Runs on every push to `main`, every pull request, and on demand
 cancels the previous run in flight (pushes to `main` are never cancelled).
 
 - **`checks`** — the fast, always-blocking job:
-  1. Install (`npm ci`), create a placeholder `.env` (`cp .env.example .env`,
-     i.e. demo mode — no real store credentials in CI).
+  1. Install (`npm ci`), create a placeholder `.env` (`cp .env.example .env` —
+     no real store credentials in CI; `.env.example` ships demo mode off).
   2. Guard: fail if any `*.test.*` file exists under `src/app/`. Expo Router
      treats every file under `src/app/` as part of the route tree, so a test
      file there gets bundled as (or breaks) a route. Tests belong next to the
@@ -33,7 +33,7 @@ cancels the previous run in flight (pushes to `main` are never cancelled).
 
 - **`export`** — a platform matrix (`ios`, `android`) that runs
   `npx expo export --platform <platform> --output-dir dist-<platform>`
-  against the same placeholder `.env` (demo mode). This is what actually
+  against the same placeholder `.env`. This is what actually
   catches Metro resolution errors and route-bundle problems (including a
   stray test file under `src/app/`, which the guard step also catches
   faster) — `tsc`/`eslint`/`jest` don't bundle the app, so they can miss

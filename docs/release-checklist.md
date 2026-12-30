@@ -74,6 +74,8 @@ App Store and Google Play. Most items link to a deeper doc — this page is the
       Checkout Sheet Kit module).
 - [ ] `eas build --profile preview --platform ios|android` — internal-distribution
       build close to a store build, for TestFlight/internal-track QA.
+- [ ] Run `npm run check:env -- --production` against the values used for the
+      production build; it must exit 0. Builds do not run it for you.
 - [ ] `eas build --profile production --platform ios --auto-submit` (or without
       `--auto-submit`, then `eas submit` separately) — store build.
       `autoIncrement: true` bumps the build number automatically.

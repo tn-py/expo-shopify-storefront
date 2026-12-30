@@ -29,7 +29,7 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
 
-      - name: Create a placeholder env (demo mode)
+      - name: Create a placeholder env
         run: cp .env.example .env
 
       # Expo Router treats every file under src/app/ as a route (or, for a
@@ -100,8 +100,8 @@ jobs:
       - name: Doctor
         run: npx expo-doctor
 
-  # Bundles the JS for each platform against the placeholder .env (demo
-  # mode), which catches Metro resolution errors and route-bundle issues
+  # Bundles the JS for each platform against the placeholder .env, which
+  # catches Metro resolution errors and route-bundle issues
   # (e.g. a stray test file under src/app/) that typecheck/lint/jest don't
   # exercise. Runs in parallel with `checks` rather than after it: it's an
   # independent, cheap signal (~1-2 min) and most PRs pass both, so gating it
@@ -123,7 +123,7 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
 
-      - name: Create a placeholder env (demo mode)
+      - name: Create a placeholder env
         run: cp .env.example .env
 
       - name: Export ${{ matrix.platform }} bundle

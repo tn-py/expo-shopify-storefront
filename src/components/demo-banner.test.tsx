@@ -49,6 +49,12 @@ describe('TabsLayout', () => {
     const view = await render(<TabsLayout />);
 
     expect(view.getByText('Almost there')).toBeOnTheScreen();
+    expect(
+      view.getByText(
+        'Just exploring? Set EXPO_PUBLIC_DEMO_MODE=on in .env and restart the dev server to browse sample products.',
+      ),
+    ).toBeOnTheScreen();
+    expect(view.queryByRole('button', { name: /Demo store, browsing sample products/ })).toBeNull();
   });
 
   it('shows the storefront (no setup wall) and the demo pill in demo mode', async () => {

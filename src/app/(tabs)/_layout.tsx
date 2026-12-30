@@ -26,10 +26,10 @@ function CartIcon({ color, size }: { color: ColorValue; size: number }) {
 export default function TabsLayout() {
   const theme = useTheme();
 
-  // Demo mode (see `src/shopify/env.ts`) renders the real storefront against
-  // Shopify's public mock.shop sample catalog; only fall back to the setup
-  // wall when there's truly nothing to show (demo mode off, no store
-  // configured).
+  // Demo mode (`src/shopify/env.ts`) renders the real storefront against
+  // Shopify's public mock.shop sample catalog only when
+  // `EXPO_PUBLIC_DEMO_MODE=on`; otherwise fall back to the setup wall when no
+  // store is configured.
   if (!isStorefrontUsable) return <SetupRequired />;
 
   return (

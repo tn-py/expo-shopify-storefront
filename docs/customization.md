@@ -162,8 +162,8 @@ Every optional feature is controlled entirely by `.env` — see the
 [README's Configuration tables](../README.md#configuration) for the full
 list. In short: leave a section's variables blank to ship without it
 (Customer accounts, Push, Analytics, Crash reporting, Accelerated checkout,
-Universal Links); set `EXPO_PUBLIC_DEMO_MODE=off` to force the setup wall
-instead of the mock.shop fallback.
+Universal Links); demo mode (`mock.shop`) is opt-in — set `EXPO_PUBLIC_DEMO_MODE=on`
+to browse the demo catalog instead of the setup wall.
 
 ## Removing an integration completely
 

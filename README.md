@@ -13,18 +13,19 @@ payments, taxes, discounts, and checkout extensions all stay on Shopify.
 
 Everything merchant-specific — name, colours, bundle id, deep-link domains, store
 credentials — is configuration, not code. Try it against Shopify's public demo
-catalog with zero setup, then point it at your own store when you're ready.
+catalog by opting in, then point it at your own store when you're ready.
 
 ## Try it with demo data
 
-No Shopify store needed yet — with no credentials configured, the app runs
-against [mock.shop](https://mock.shop), Shopify's public sample catalog (see
-[demo-mode.md](docs/demo-mode.md)).
+No Shopify store needed yet — demo mode is opt-in: set `EXPO_PUBLIC_DEMO_MODE=on` and
+with no credentials configured the app runs against [mock.shop](https://mock.shop),
+Shopify's public sample catalog (see [demo-mode.md](docs/demo-mode.md)).
 
 ```sh
 npx degit tn-py/expo-shopify-storefront my-store
 cd my-store
 npm install
+echo "EXPO_PUBLIC_DEMO_MODE=on" > .env
 ```
 
 > Alternatively: `npx create-expo-app@latest my-store --template https://github.com/tn-py/expo-shopify-storefront`.
@@ -56,6 +57,9 @@ need a real store (see [demo-mode.md](docs/demo-mode.md)).
 ```sh
 cp .env.example .env
 ```
+
+This replaces the demo `.env`, turning demo mode off (`.env.example` ships
+`EXPO_PUBLIC_DEMO_MODE=off`).
 
 Fill in at minimum:
 
@@ -165,9 +169,9 @@ once `EAS_PROJECT_ID` is set (`eas init`). See
 
 ### Demo mode
 
-With no store configured, the app runs against `mock.shop` instead of showing
-a setup wall — the whole point of [Try it with demo data](#try-it-with-demo-data).
-See [demo-mode.md](docs/demo-mode.md).
+Opt-in: set `EXPO_PUBLIC_DEMO_MODE=on` in `.env` and, with no store configured, the
+app runs against `mock.shop` instead of showing a setup wall — see
+[Try it with demo data](#try-it-with-demo-data) and [demo-mode.md](docs/demo-mode.md).
 
 ### DX
 
@@ -215,15 +219,15 @@ below mirror its sections.
 
 | Variable | Purpose | Default |
 | --- | --- | --- |
-| `EXPO_PUBLIC_SHOPIFY_STORE_DOMAIN` | Your `*.myshopify.com` domain | *(unset → demo mode)* |
-| `EXPO_PUBLIC_SHOPIFY_STOREFRONT_TOKEN` | Storefront API public access token | *(unset → demo mode)* |
+| `EXPO_PUBLIC_SHOPIFY_STORE_DOMAIN` | Your `*.myshopify.com` domain | *(unset → setup wall)* |
+| `EXPO_PUBLIC_SHOPIFY_STOREFRONT_TOKEN` | Storefront API public access token | *(unset → setup wall)* |
 | `EXPO_PUBLIC_SHOPIFY_API_VERSION` | Storefront + Customer Account API version | `2026-07` |
 
 #### Demo mode
 
 | Variable | Purpose | Default |
 | --- | --- | --- |
-| `EXPO_PUBLIC_DEMO_MODE` | `on` runs against mock.shop when no store is configured; `off` shows the setup wall instead | `on` |
+| `EXPO_PUBLIC_DEMO_MODE` | only `on` runs mock.shop when no store is configured; anything else shows the setup wall | `off` |
 
 #### Customer Account API — optional
 

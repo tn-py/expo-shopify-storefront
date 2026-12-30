@@ -2,10 +2,11 @@
 
 [Maestro](https://maestro.mobile.dev) drives the real app on a simulator/emulator or
 device through its accessible UI — the same labels VoiceOver/TalkBack would announce.
-The flows in [`.maestro/`](../.maestro) cover the core commerce path and are designed
-to run against **demo mode** (Shopify's public mock.shop sample catalog, see
-[demo-mode.md](./demo-mode.md)) with zero setup, so anyone cloning the template can
-run them immediately.
+The flows in [`.maestro/`](../.maestro) cover the core commerce path and run against
+**demo mode** (Shopify's public mock.shop sample catalog, see
+[demo-mode.md](./demo-mode.md)). Demo mode is opt-in: set `EXPO_PUBLIC_DEMO_MODE=on` in
+`.env` before `npm start` for a dev client, or in the EAS `preview` environment for a
+preview build.
 
 ## 1. Install Maestro
 

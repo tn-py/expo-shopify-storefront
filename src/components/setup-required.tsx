@@ -70,10 +70,9 @@ export function SetupGuide() {
 }
 
 /**
- * Shown when the Storefront API env vars are missing and demo mode is off
- * (`EXPO_PUBLIC_DEMO_MODE=off`) — i.e. someone opted out of the mock.shop
- * fallback and hasn't configured a store yet. Replaced by the real storefront
- * (or the demo store) as soon as `.env` is filled in.
+ * Shown when no store is configured and demo mode is off — i.e.
+ * `EXPO_PUBLIC_DEMO_MODE` is unset or not `on`. Replaced by the real storefront
+ * (or the demo store) as soon as `.env` is filled in or demo mode is turned on.
  */
 export function SetupRequired() {
   const insets = useSafeAreaInsets();
@@ -94,6 +93,10 @@ export function SetupRequired() {
         </AppText>
 
         <SetupGuide />
+
+        <AppText variant="caption" tone="textSecondary">
+          Just exploring? Set EXPO_PUBLIC_DEMO_MODE=on in .env and restart the dev server to browse sample products.
+        </AppText>
 
         <AppText variant="caption" tone="textSecondary">
           See docs/shopify-setup.md for how to create the Storefront API access

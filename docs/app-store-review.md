@@ -28,8 +28,8 @@ fields in both consoles empty and delete the sign-in lines from the blocks.
 
 ## Browsing without a store (demo mode)
 
-Demo mode is on when no store domain and Storefront API token are set and
-`EXPO_PUBLIC_DEMO_MODE` is not `off`. The app then browses mock.shop, Shopify's public
+Demo mode is opt-in: it is on when no store domain and Storefront API token are set and
+`EXPO_PUBLIC_DEMO_MODE=on`. The app then browses mock.shop, Shopify's public
 sample catalog, and shows a "Demo store · Connect yours" pill above the tab bar. See
 [demo-mode.md](./demo-mode.md) for the exact rules.
 

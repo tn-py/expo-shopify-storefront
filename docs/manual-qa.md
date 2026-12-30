@@ -20,8 +20,8 @@ the shortest reproduction path.
 - [ ] `npx expo export --platform ios --output-dir /tmp/uhs-export-ios` succeeds.
 - [ ] `npx expo export --platform android --output-dir /tmp/uhs-export-android` succeeds.
 - [ ] `npx expo export --platform android` succeeds with a blank
-      `EXPO_PUBLIC_SHOPIFY_STORE_DOMAIN` / `_STOREFRONT_TOKEN` (demo mode must bundle
-      without throwing at import time).
+      `EXPO_PUBLIC_SHOPIFY_STORE_DOMAIN` / `_STOREFRONT_TOKEN` (the setup-wall path
+      must bundle without throwing at import time).
 - [ ] A fresh iOS install reaches Home, and a fresh Android install reaches Home.
 - [ ] `.maestro/smoke-browse.yaml` and `.maestro/search.yaml` pass against a dev/preview
       build (`maestro test -e APP_ID=<bundle id> .maestro/` — see
@@ -29,18 +29,18 @@ the shortest reproduction path.
 
 ## Demo mode
 
-Run with `.env` unfilled (or `cp .env.example .env`) — the default is demo mode on.
+Run with `.env` unfilled and `EXPO_PUBLIC_DEMO_MODE=on` — demo mode is opt-in.
 
-- [ ] With no store configured, Home/Shop/Search/Cart show mock.shop's sample catalog
-      instead of the setup wall.
+- [ ] With no store configured and demo mode on, Home/Shop/Search/Cart show mock.shop's
+      sample catalog instead of the setup wall.
 - [ ] The "Demo store · Connect yours" pill appears just above the tab bar, doesn't
       shift any screen's layout, and is reachable by screen reader as a labeled
       button.
 - [ ] Tapping the pill opens `/setup` as a modal with the step-by-step connection
       guide; dismissing the pill hides it for the app session, and it's back after a
       fresh launch.
-- [ ] Setting `EXPO_PUBLIC_DEMO_MODE=off` with nothing configured shows the setup
-      wall instead (no pill, no catalog).
+- [ ] Leaving `EXPO_PUBLIC_DEMO_MODE` unset or `off` with nothing configured shows the
+      setup wall instead (no pill, no catalog).
 - [ ] Filling in a real store domain + token shows that store regardless of
       `EXPO_PUBLIC_DEMO_MODE`, with no demo pill.
 - [ ] See [demo-mode.md](./demo-mode.md) for what's expected to differ (checkout,

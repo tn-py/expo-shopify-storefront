@@ -3,7 +3,7 @@ import {
   type StorefrontApiClient,
 } from '@shopify/storefront-api-client';
 
-import { isDemoStore, ShopifyEnv } from './env';
+import { isDemoStore, isStorefrontUsable, ShopifyEnv } from './env';
 
 export class StorefrontError extends Error {
   constructor(
@@ -116,14 +116,19 @@ async function requestFromMockShop<TData>(
 
 /**
  * Run a Storefront GraphQL operation and return typed `data`, throwing on any
- * network or GraphQL error so React Query can surface it. In demo mode (no
- * store configured, `EXPO_PUBLIC_DEMO_MODE` not `off`) this transparently
- * targets Shopify's public mock.shop API instead of a real store.
+ * network or GraphQL error so React Query can surface it. With no store
+ * configured and `EXPO_PUBLIC_DEMO_MODE=on`, this transparently targets
+ * Shopify's public mock.shop API instead of a real store. When the storefront
+ * isn't usable at all it rejects before any request or client construction.
  */
 export async function storefront<TData = unknown>(
   operation: string,
   variables?: Record<string, unknown>,
 ): Promise<TData> {
+  if (!isStorefrontUsable) {
+    throw new StorefrontError('This app isn’t connected to a store yet.');
+  }
+
   const { data, errors } = isDemoStore
     ? await requestFromMockShop<TData>(operation, variables)
     : await getStorefrontClient().request<TData>(operation, { variables });

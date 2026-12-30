@@ -5,7 +5,10 @@
  *
  * Usage: `npm run check:env` (equivalent to
  * `node --env-file-if-exists=.env scripts/check-env.mjs`), or add `--offline`
- * to skip the network check.
+ * to skip the network check. Add `--production` (or run with
+ * `EAS_BUILD_PROFILE=production`) to report when demo mode is on for a
+ * production build; it can be combined with `--offline`. The production
+ * profile in `eas.json` is always checked, with or without `--production`.
  *
  * Pure validation rules live in `scripts/env-rules.cjs` (Jest-tested); this
  * file is just I/O — reading `.env`, printing the report, and the network
@@ -52,6 +55,21 @@ function loadEnv() {
     // No .env file — fall back entirely to process.env (e.g. CI-injected vars).
   }
   return { ...process.env, ...fileEnv };
+}
+
+/** `eas.json` in the working directory: `undefined` if absent, `null` if unparsable. */
+function loadEasConfig() {
+  let text;
+  try {
+    text = readFileSync('eas.json', 'utf8');
+  } catch {
+    return undefined;
+  }
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
 }
 
 const SYMBOLS = { ok: '✓', info: 'ℹ', warn: '⚠', error: '✗' };
@@ -135,11 +153,16 @@ async function pingStorefrontApi({ domain, token, apiVersion }) {
 
 async function main() {
   const offline = process.argv.includes('--offline');
+  const production =
+    process.argv.includes('--production') || process.env.EAS_BUILD_PROFILE === 'production';
   const env = loadEnv();
 
   console.log(colorize('bold', '\nShopify Storefront — environment check\n'));
 
-  const { results, hasErrors } = buildReport(env);
+  const { results, hasErrors, storeConfigured } = buildReport(env, new Date(), {
+    production,
+    easConfig: loadEasConfig(),
+  });
   printReport(results);
 
   const counts = summarize(results);
@@ -163,10 +186,16 @@ async function main() {
     connectivityFailed = !result.ok;
   }
 
-  if (!token && (env.EXPO_PUBLIC_DEMO_MODE ?? '').trim().toLowerCase() !== 'off') {
-    console.log(
-      '\nNo Storefront token yet, so the app runs in demo mode (mock.shop). Fill in the errors above to connect your store.',
-    );
+  if (!storeConfigured) {
+    if ((env.EXPO_PUBLIC_DEMO_MODE ?? '').trim().toLowerCase() === 'on') {
+      console.log(
+        '\nNo Storefront token yet, so the app runs in demo mode (mock.shop). Fill in the errors above to connect your store.',
+      );
+    } else {
+      console.log(
+        '\nNo Storefront token yet, so the app shows the setup screen. Set EXPO_PUBLIC_DEMO_MODE=on in .env to browse the demo catalogue instead.',
+      );
+    }
   }
 
   if (hasErrors || connectivityFailed) {

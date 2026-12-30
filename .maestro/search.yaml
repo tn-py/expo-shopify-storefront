@@ -1,5 +1,6 @@
 # Smoke test: Search tab → type a query → submit → a result opens a PDP.
-# Runs against demo mode (Shopify's mock.shop sample catalog) by default.
+# Runs against demo mode (Shopify's mock.shop sample catalog) — set
+# EXPO_PUBLIC_DEMO_MODE=on in .env.
 #
 # "snow" matches mock.shop's snowboard-themed sample catalog. If you're
 # running this against a real store, override the query:
